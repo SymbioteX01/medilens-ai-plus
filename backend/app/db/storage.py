@@ -5,6 +5,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import Settings
+from app.core.security import build_supabase_secret_headers
 
 
 class StorageBackend(Protocol):
@@ -45,16 +46,15 @@ class SupabaseStorageBackend:
     def __init__(self, settings: Settings) -> None:
         self.base_url = settings.supabase_url.rstrip("/")
         self.bucket = settings.supabase_storage_bucket
-        self.service_key = settings.supabase_service_role_key
+        self.secret_key = settings.effective_supabase_secret_key
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
-        headers = {
-            "Authorization": f"Bearer {self.service_key}",
-            "apikey": self.service_key,
-        }
-        if content_type:
-            headers["Content-Type"] = content_type
-        return headers
+        if not self.secret_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Supabase storage secret key is not configured.",
+            )
+        return build_supabase_secret_headers(self.secret_key, content_type=content_type)
 
     def upload_bytes(self, storage_path: str, data: bytes, content_type: str) -> None:
         url = f"{self.base_url}/storage/v1/object/{self.bucket}/{storage_path}"

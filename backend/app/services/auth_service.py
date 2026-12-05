@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import SUPPORTED_LANGUAGES, Settings
 from app.core.security import (
+    build_supabase_secret_headers,
     create_local_jwt,
     decode_local_jwt,
     decode_supabase_jwt,
@@ -87,7 +88,7 @@ def register_user(db: Session, payload: RegisterRequest, settings: Settings) -> 
             resp = client.post(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/signup",
                 headers={
-                    "apikey": settings.supabase_anon_key,
+                    "apikey": settings.effective_supabase_public_key,
                     "Content-Type": "application/json",
                 },
                 json={
@@ -153,7 +154,7 @@ def login_user(db: Session, payload: LoginRequest, settings: Settings) -> AuthSe
             resp = client.post(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/token?grant_type=password",
                 headers={
-                    "apikey": settings.supabase_anon_key,
+                    "apikey": settings.effective_supabase_public_key,
                     "Content-Type": "application/json",
                 },
                 json={"email": email, "password": payload.password},
@@ -207,7 +208,7 @@ def request_password_reset(
             client.post(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/recover",
                 headers={
-                    "apikey": settings.supabase_anon_key,
+                    "apikey": settings.effective_supabase_public_key,
                     "Content-Type": "application/json",
                 },
                 json={
@@ -249,7 +250,7 @@ def reset_password_with_token(
             resp = client.put(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/user",
                 headers={
-                    "apikey": settings.supabase_anon_key,
+                    "apikey": settings.effective_supabase_public_key,
                     "Authorization": f"Bearer {payload.token}",
                     "Content-Type": "application/json",
                 },
@@ -298,12 +299,10 @@ def resolve_user_from_token(db: Session, token: str, settings: Settings) -> Prof
 
 
 def delete_supabase_auth_user(user_id: str, settings: Settings) -> None:
-    if settings.auth_provider == "supabase" and settings.supabase_service_role_key:
+    secret_key = settings.effective_supabase_secret_key
+    if settings.auth_provider == "supabase" and secret_key and settings.supabase_url:
         with httpx.Client(timeout=20.0) as client:
             client.delete(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{user_id}",
-                headers={
-                    "apikey": settings.supabase_service_role_key,
-                    "Authorization": f"Bearer {settings.supabase_service_role_key}",
-                },
+                headers=build_supabase_secret_headers(secret_key),
             )

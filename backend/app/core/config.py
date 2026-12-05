@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./medilens_local.db"
 
     supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_secret_key: str = ""
+    # Legacy aliases retained for full backward compatibility
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
@@ -92,10 +95,24 @@ class Settings(BaseSettings):
         return False
 
     @property
+    def effective_supabase_public_key(self) -> str:
+        for candidate in (self.supabase_publishable_key, self.supabase_anon_key):
+            if candidate and not candidate.startswith("YOUR_"):
+                return candidate.strip()
+        return ""
+
+    @property
+    def effective_supabase_secret_key(self) -> str:
+        for candidate in (self.supabase_secret_key, self.supabase_service_role_key):
+            if candidate and not candidate.startswith("YOUR_"):
+                return candidate.strip()
+        return ""
+
+    @property
     def is_supabase_configured(self) -> bool:
         return bool(
             self.supabase_url
-            and self.supabase_anon_key
+            and self.effective_supabase_public_key
             and not self.supabase_url.startswith("https://YOUR_")
         )
 
