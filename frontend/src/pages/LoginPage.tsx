@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -9,10 +9,20 @@ import { Alert, Button, Card, Input } from '../components/ui/Primitives';
 
 export const LoginPage: React.FC = () => {
   const { t } = useLanguage();
-  const { login } = useAuth();
+  const { login, user, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/dashboard';
+  const rawFrom = (location.state as { from?: string } | null)?.from;
+  const redirectTo = rawFrom && rawFrom !== '/login' ? rawFrom : '/dashboard';
+  const notice = (location.state as { notice?: string } | null)?.notice;
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !user) return;
+    const target = !user.onboarding_completed ? '/onboarding/language' : redirectTo;
+    if (location.pathname !== target) {
+      navigate(target, { replace: true });
+    }
+  }, [isLoading, isAuthenticated, user, navigate, redirectTo, location.pathname]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -67,6 +77,12 @@ export const LoginPage: React.FC = () => {
           {error && (
             <Alert tone="error" className="mb-5">
               {error}
+            </Alert>
+          )}
+
+          {notice && !error && (
+            <Alert tone="success" className="mb-5">
+              {notice}
             </Alert>
           )}
 

@@ -21,6 +21,7 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
+    RefreshTokenRequest,
     RegisterRequest,
     ResetPasswordRequest,
     UserProfileResponse,
@@ -87,6 +88,7 @@ def register_user(db: Session, payload: RegisterRequest, settings: Settings) -> 
         with httpx.Client(timeout=20.0) as client:
             resp = client.post(
                 f"{settings.supabase_url.rstrip('/')}/auth/v1/signup",
+                params={"redirect_to": f"{settings.frontend_url.rstrip('/')}/login"},
                 headers={
                     "apikey": settings.effective_supabase_public_key,
                     "Content-Type": "application/json",
@@ -113,16 +115,28 @@ def register_user(db: Session, payload: RegisterRequest, settings: Settings) -> 
                 detail="Registration did not return a valid user record.",
             )
 
-        if not access_token:
+        # Supabase returns identities: [] when an already-registered email is signed up again
+        identities = user_obj.get("identities")
+        if isinstance(identities, list) and len(identities) == 0:
             raise HTTPException(
-                status_code=status.HTTP_202_ACCEPTED,
-                detail="Account created. Please verify your email address before signing in.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists. Please sign in or reset your password.",
+            )
+
+        if not access_token:
+            return AuthSessionResponse(
+                access_token=None,
+                refresh_token=None,
+                requires_email_verification=True,
+                message="Account created! Please check your email and click the verification link before signing in.",
+                user=None,
             )
 
         profile = _upsert_profile(db, user_id, email, payload.full_name, lang)
         return AuthSessionResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            requires_email_verification=False,
             user=_profile_to_response(profile),
         )
 
@@ -161,6 +175,12 @@ def login_user(db: Session, payload: LoginRequest, settings: Settings) -> AuthSe
             )
         data = resp.json() if resp.content else {}
         if resp.status_code != 200:
+            err_msg = (data.get("error_description") or data.get("msg") or "").lower()
+            if "email not confirmed" in err_msg:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Please verify your email address using the confirmation link sent to your inbox before signing in.",
+                )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password.",
@@ -296,6 +316,74 @@ def resolve_user_from_token(db: Session, token: str, settings: Settings) -> Prof
     if not profile:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found.")
     return profile
+
+
+def refresh_user_session(
+    db: Session, payload: RefreshTokenRequest, settings: Settings
+) -> AuthSessionResponse:
+    if settings.auth_provider == "supabase":
+        if not settings.is_supabase_configured:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication provider (Supabase) is not configured.",
+            )
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                f"{settings.supabase_url.rstrip('/')}/auth/v1/token?grant_type=refresh_token",
+                headers={
+                    "apikey": settings.effective_supabase_public_key,
+                    "Content-Type": "application/json",
+                },
+                json={"refresh_token": payload.refresh_token},
+            )
+        data = resp.json() if resp.content else {}
+        if resp.status_code != 200 or not data.get("access_token"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired. Please sign in again.",
+            )
+        user_obj = data.get("user", {})
+        user_id = user_obj.get("id")
+        email = (user_obj.get("email") or "").lower()
+        meta = user_obj.get("user_metadata") or {}
+        profile = _upsert_profile(
+            db,
+            user_id,
+            email or f"{user_id}@medilens.local",
+            meta.get("full_name") or (email.split("@")[0] if email else "Member"),
+            meta.get("preferred_language") or "en",
+        )
+        return AuthSessionResponse(
+            access_token=data["access_token"],
+            refresh_token=data.get("refresh_token") or payload.refresh_token,
+            user=_profile_to_response(profile),
+        )
+
+    claims = decode_local_jwt(payload.refresh_token, settings, expected_purpose="access")
+    profile = db.query(Profile).filter(Profile.id == claims.get("sub")).first()
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found.")
+    token = create_local_jwt(profile.id, profile.email, settings, purpose="access")
+    return AuthSessionResponse(access_token=token, refresh_token=token, user=_profile_to_response(profile))
+
+
+def logout_supabase_session(access_token: Optional[str], settings: Settings) -> None:
+    if (
+        settings.auth_provider == "supabase"
+        and settings.is_supabase_configured
+        and access_token
+    ):
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                client.post(
+                    f"{settings.supabase_url.rstrip('/')}/auth/v1/logout",
+                    headers={
+                        "apikey": settings.effective_supabase_public_key,
+                        "Authorization": f"Bearer {access_token}",
+                    },
+                )
+        except Exception:
+            pass
 
 
 def delete_supabase_auth_user(user_id: str, settings: Settings) -> None:

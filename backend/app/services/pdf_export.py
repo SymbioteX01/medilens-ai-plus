@@ -12,6 +12,14 @@ from app.db.models import ExtractedMeasurement, Report, ReportExplanation
 from app.services.ai_engine import EDUCATIONAL_DISCLAIMER
 
 
+def _is_latin1_compatible(text: str) -> bool:
+    try:
+        text.encode("latin-1")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 def _safe_ascii_fallback(text: str) -> str:
     # ReportLab built-in Helvetica renders Latin-1; replace unsupported characters cleanly only if needed
     # while keeping full Unicode in UTF-8 JSON/UI and preserving numeric values & medical names.
@@ -117,22 +125,42 @@ def generate_explanation_pdf(
 
     if explanation:
         story.append(Paragraph("Explanation Summary", h2_style))
-        story.append(Paragraph(_safe_ascii_fallback(explanation.summary), body_style))
+        if _is_latin1_compatible(explanation.summary):
+            story.append(Paragraph(_safe_ascii_fallback(explanation.summary), body_style))
 
-        if explanation.key_takeaways:
-            story.append(Paragraph("Key Takeaways", h2_style))
-            for item in explanation.key_takeaways:
-                story.append(Paragraph(_safe_ascii_fallback(f"- {item}"), body_style))
+            if explanation.key_takeaways:
+                story.append(Paragraph("Key Takeaways", h2_style))
+                for item in explanation.key_takeaways:
+                    story.append(Paragraph(_safe_ascii_fallback(f"- {item}"), body_style))
 
-        if explanation.questions_for_doctor:
-            story.append(Paragraph("Questions for Your Doctor", h2_style))
-            for q in explanation.questions_for_doctor:
-                story.append(Paragraph(_safe_ascii_fallback(f"- {q}"), body_style))
+            if explanation.measurement_notes:
+                story.append(Paragraph("Measurement Breakdown", h2_style))
+                for note in explanation.measurement_notes:
+                    if isinstance(note, dict):
+                        t_name = _safe_ascii_fallback(str(note.get("test_name", "")))
+                        p_exp = _safe_ascii_fallback(str(note.get("plain_explanation", "")))
+                        r_ctx = _safe_ascii_fallback(str(note.get("range_context", "")))
+                        story.append(Paragraph(f"<b>{t_name}:</b> {p_exp} {r_ctx}", body_style))
 
-        story.append(Paragraph("Limitations & Uncertainty", h2_style))
-        story.append(
-            Paragraph(_safe_ascii_fallback(explanation.limitations_and_uncertainty), body_style)
-        )
+            if explanation.questions_for_doctor:
+                story.append(Paragraph("Questions for Your Doctor", h2_style))
+                for q in explanation.questions_for_doctor:
+                    story.append(Paragraph(_safe_ascii_fallback(f"- {q}"), body_style))
+
+            story.append(Paragraph("Limitations & Uncertainty", h2_style))
+            story.append(
+                Paragraph(_safe_ascii_fallback(explanation.limitations_and_uncertainty), body_style)
+            )
+        else:
+            story.append(
+                Paragraph(
+                    f"This explanation was generated in {LANGUAGE_NAMES.get(language, language)} using non-Latin script. "
+                    "To avoid garbled characters in standard PDF fonts, please view or print the full native-script "
+                    "explanation inside the MediLens AI+ web dashboard. All original numeric report values and units "
+                    "are preserved in the measurement table above.",
+                    body_style,
+                )
+            )
 
     doc.build(story)
     return buffer.getvalue()

@@ -396,6 +396,27 @@ export const ReportDetailPage: React.FC = () => {
                       </div>
                     )}
 
+                    {report.explanation.measurement_notes.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="font-bold text-ink-primary">Measurement Breakdown</h3>
+                        {report.explanation.measurement_notes.map((note, i) => (
+                          <div
+                            key={i}
+                            className="rounded-xl border border-[#E5DFD2] bg-white p-3.5 text-xs leading-relaxed"
+                          >
+                            <p className="font-bold text-teal-deep">{note.test_name}</p>
+                            <p className="mt-1 text-ink-primary">{note.plain_explanation}</p>
+                            <p className="mt-1 font-medium text-ink-secondary">
+                              {note.range_context}
+                            </p>
+                            {note.uncertainty_note && (
+                              <p className="mt-1 text-saffron-dark">{note.uncertainty_note}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {report.explanation.questions_for_doctor.length > 0 && (
                       <div className="rounded-2xl border border-[#E5DFD2] bg-ivory-soft/60 p-4">
                         <h3 className="mb-2 font-bold text-ink-primary">

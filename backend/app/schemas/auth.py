@@ -23,6 +23,10 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(min_length=10)
+
+
 class UserProfileResponse(BaseModel):
     id: str
     email: str
@@ -33,10 +37,12 @@ class UserProfileResponse(BaseModel):
 
 
 class AuthSessionResponse(BaseModel):
-    access_token: str
+    access_token: Optional[str] = None
     refresh_token: Optional[str] = None
     token_type: str = "bearer"
-    user: UserProfileResponse
+    requires_email_verification: bool = False
+    message: Optional[str] = None
+    user: Optional[UserProfileResponse] = None
 
 
 class MessageResponse(BaseModel):

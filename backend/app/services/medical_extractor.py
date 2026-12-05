@@ -104,13 +104,15 @@ SKIP_LINE_KEYWORDS = (
 )
 
 UNIT_PATTERN = (
-    r"(?:g/dL|gm/dL|g/L|mg/dL|mmol/L|µmol/L|umol/L|mEq/L|U/L|IU/L|µIU/mL|uIU/mL|mIU/L|"
-    r"ng/mL|pg/mL|µg/dL|ug/dL|cells/cumm|/cumm|/µL|/uL|10\^3/µL|10\^6/µL|K/µL|M/µL|"
-    r"lakhs/cumm|L/cumm|mill/cumm|fL|pg|%|mm/hr|mm/1st hr|seconds|sec)"
+    r"(?:g/dL|gm/dL|gm%|mg%|g/L|mg/dL|mmol/L|µmol/L|umol/L|mEq/L|U/L|IU/L|IU/mL|mIU/mL|µIU/mL|uIU/mL|mIU/L|"
+    r"ng/mL|ng/dL|pg/mL|µg/dL|ug/dL|cells/cu\.?mm|/cu\.?mm|cells/cumm|/cumm|/µL|/uL|10\^3/[µu]L|10\^6/[µu]L|K/µL|M/µL|"
+    r"lakhs/cu\.?mm|lakhs/cumm|L/cumm|mill/cumm|fL|pg|%|mm/hr|mm/1st hr|seconds|sec)"
 )
 
-RANGE_PATTERN = r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:-|to|–|—)\s*(\d+(?:,\d{3})*(?:\.\d+)?)"
-VALUE_PATTERN = r"([<>]?\s*\d+(?:,\d{3})*(?:\.\d+)?)"
+NUM_TOKEN = r"\d+(?:,\d{2,3})*(?:\.\d+)?"
+RANGE_PATTERN = rf"({NUM_TOKEN})\s*(?:-|to|–|—)\s*({NUM_TOKEN})"
+ONE_SIDED_RANGE_PATTERN = rf"(?:(<=|<|>=|>|up\s*to|below|under|above)\s*({NUM_TOKEN}))"
+VALUE_PATTERN = rf"([<>]?\s*{NUM_TOKEN})"
 
 
 @dataclass
@@ -199,23 +201,40 @@ def _parse_measurement_line(line: str, ocr_confidence: float) -> Optional[Extrac
         return None
 
     # Strategy 1: Tabular or multi-space columns: "Hemoglobin    10.0    g/dL    12.0 - 15.5   Low"
-    # Or colon-separated: "Hemoglobin: 10 g/dL (Ref: 12.0 - 15.5)"
-    # First check for a range anywhere after the first value
+    # Or one-sided ranges: "Total Cholesterol  215  mg/dL  < 200"
     range_match = re.search(RANGE_PATTERN, stripped)
+    one_sided_match = None if range_match else re.search(ONE_SIDED_RANGE_PATTERN, stripped, flags=re.IGNORECASE)
     ref_low: Optional[float] = None
     ref_high: Optional[float] = None
     ref_raw: Optional[str] = None
+    one_sided_op: Optional[str] = None
 
     working = stripped
     if range_match:
         ref_raw = f"{range_match.group(1)} - {range_match.group(2)}"
         ref_low = _to_float(range_match.group(1))
         ref_high = _to_float(range_match.group(2))
-        # Keep only portion before range for extracting test name & measured value if range is at end
         before_range = stripped[: range_match.start()].strip()
         after_range = stripped[range_match.end() :].strip()
         if re.search(r"\d", before_range):
             working = before_range
+    elif one_sided_match:
+        before_range = stripped[: one_sided_match.start()].strip()
+        if re.search(r"\d", before_range):
+            op_raw = one_sided_match.group(1).strip().lower()
+            bound_val = _to_float(one_sided_match.group(2))
+            if op_raw in ("<", "<=", "up to", "upto", "below", "under") or op_raw.startswith("up"):
+                one_sided_op = "<=" if op_raw in ("<=", "up to", "upto") or op_raw.startswith("up") else "<"
+                ref_high = bound_val
+                ref_raw = f"{one_sided_op} {one_sided_match.group(2)}"
+            else:
+                one_sided_op = ">=" if op_raw == ">=" else ">"
+                ref_low = bound_val
+                ref_raw = f"{one_sided_op} {one_sided_match.group(2)}"
+            working = before_range
+            after_range = stripped[one_sided_match.end() :].strip()
+        else:
+            after_range = ""
     else:
         after_range = ""
 
@@ -271,6 +290,14 @@ def _parse_measurement_line(line: str, ocr_confidence: float) -> Optional[Extrac
             abnormality = "outside_range"
         else:
             abnormality = "normal"
+    elif one_sided_op == "<" and ref_high is not None:
+        abnormality = "normal" if val_num < ref_high else "outside_range"
+    elif one_sided_op == "<=" and ref_high is not None:
+        abnormality = "normal" if val_num <= ref_high else "outside_range"
+    elif one_sided_op == ">" and ref_low is not None:
+        abnormality = "normal" if val_num > ref_low else "outside_range"
+    elif one_sided_op == ">=" and ref_low is not None:
+        abnormality = "normal" if val_num >= ref_low else "outside_range"
     else:
         abnormality = "uncertain"
         is_uncertain = True

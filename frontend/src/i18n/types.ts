@@ -108,6 +108,8 @@ export interface TranslationDictionary {
     errAuthFailed: string;
     resetEmailSent: string;
     passwordUpdated: string;
+    resetLinkInvalid: string;
+    recoveryUnavailable: string;
     onboardingTitle: string;
     onboardingSubtitle: string;
     continueBtn: string;

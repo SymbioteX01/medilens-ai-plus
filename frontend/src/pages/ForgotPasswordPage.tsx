@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { KeyRound } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  isSupabaseConfigured,
+  RESET_PASSWORD_REDIRECT_URL,
+  supabase,
+} from '../services/supabaseClient';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { AppShell } from '../components/layout/AppShell';
 import { Alert, Button, Card, Input } from '../components/ui/Primitives';
@@ -25,14 +30,22 @@ export const ForgotPasswordPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const res = await apiRequest<{ message: string; reset_token?: string }>(
-        '/api/auth/forgot-password',
-        {
+      if (isSupabaseConfigured && supabase) {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: RESET_PASSWORD_REDIRECT_URL,
+        });
+        if (resetError) {
+          setError(resetError.message || t.common.errorGeneric);
+          return;
+        }
+        setSentMessage(t.auth.resetEmailSent);
+      } else {
+        const res = await apiRequest<{ message: string }>('/api/auth/forgot-password', {
           method: 'POST',
           body: JSON.stringify({ email: email.trim() }),
-        },
-      );
-      setSentMessage(res.message || t.auth.resetEmailSent);
+        });
+        setSentMessage(res.message || t.auth.resetEmailSent);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
     } finally {

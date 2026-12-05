@@ -93,7 +93,77 @@ def test_protected_routes_and_password_recovery_and_account_delete(test_env):
     # Logout endpoint responds cleanly
     assert client.post("/api/auth/logout", headers=new_headers).status_code == 200
 
+    # Refresh token endpoint returns a valid new session
+    old_token = new_login.json()["access_token"]
+    ref_resp = client.post("/api/auth/refresh", json={"refresh_token": old_token})
+    assert ref_resp.status_code == 200
+    assert ref_resp.json()["access_token"]
+
     # Delete account removes profile completely
     del_resp = client.delete("/api/profile/me", headers=new_headers)
     assert del_resp.status_code == 200
     assert client.get("/api/profile/me", headers=new_headers).status_code == 401
+
+
+def test_supabase_email_confirmation_registration_and_unconfirmed_login(test_env, monkeypatch):
+    from app.core.config import Settings
+    from app.core.security import decode_supabase_jwt
+    from app.services.auth_service import login_user, register_user
+    from app.schemas.auth import LoginRequest, RegisterRequest
+    from fastapi import HTTPException
+    import pytest
+
+    sb_settings = Settings(
+        auth_provider="supabase",
+        supabase_url="https://demo.supabase.co",
+        supabase_publishable_key="sb_publishable_test_123",
+    )
+
+    class MockResp:
+        def __init__(self, status_code, data):
+            self.status_code = status_code
+            self._data = data
+            self.content = b"{}"
+
+        def json(self):
+            return self._data
+
+    class MockClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            if "/signup" in url:
+                return MockResp(
+                    200,
+                    {"id": "user-uuid-1", "identities": [{"id": "id-1"}], "access_token": None},
+                )
+            return MockResp(400, {"error_description": "Email not confirmed"})
+
+    monkeypatch.setattr("app.services.auth_service.httpx.Client", MockClient)
+    db = next(test_env["app"].dependency_overrides[
+        __import__("app.db.base", fromlist=["get_db"]).get_db
+    ]())
+
+    reg_res = register_user(
+        db,
+        RegisterRequest(
+            full_name="Priya Nair",
+            email="priya@example.com",
+            password="StrongPass!123",
+            preferred_language="ml",
+        ),
+        sb_settings,
+    )
+    assert reg_res.requires_email_verification is True
+    assert reg_res.access_token is None
+
+    with pytest.raises(HTTPException) as exc:
+        login_user(db, LoginRequest(email="priya@example.com", password="StrongPass!123"), sb_settings)
+    assert exc.value.status_code == 403

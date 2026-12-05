@@ -113,6 +113,8 @@ export const en: TranslationDictionary = {
     errAuthFailed: 'Authentication failed. Please check your credentials.',
     resetEmailSent: 'If an account matches this email, recovery instructions have been sent.',
     passwordUpdated: 'Your password has been updated. You can now sign in.',
+    resetLinkInvalid: 'This password reset link is invalid or has expired. Please request a new password reset email.',
+    recoveryUnavailable: 'Password recovery is temporarily unavailable. Please try again later.',
     onboardingTitle: 'Choose Your Preferred Language',
     onboardingSubtitle: 'MediLens AI+ will explain your reports and interface in this language. You can change it anytime.',
     continueBtn: 'Continue to Dashboard',

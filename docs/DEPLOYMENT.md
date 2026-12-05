@@ -3,7 +3,7 @@
 ## 1. Supabase Setup (Database, Auth & Private Storage)
 1. Create a free Supabase project at https://supabase.com.
 2. Open **SQL Editor** and run `supabase/migrations/001_initial_schema.sql`.
-3. In **Authentication → URL Configuration**, set Site URL to your Vercel frontend URL and add `https://your-app.vercel.app/reset-password` to Redirect URLs.
+3. In **Authentication → URL Configuration**, set **Site URL** to `https://arya-hazel-tau.vercel.app` and add `https://arya-hazel-tau.vercel.app/reset-password` to **Redirect URLs**. This exact URL is required by the frontend password-reset flow; if it is missing, Supabase falls back to the Site URL and the recovery link lands on the homepage.
 4. Collect from **Project Settings → API Keys & Database**:
    - `SUPABASE_URL`
    - `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`) — or legacy `SUPABASE_ANON_KEY`
@@ -28,6 +28,8 @@
 ## 3. Frontend Deployment (Vercel)
 1. Import the repository on Vercel with **Root Directory** = `frontend`.
 2. Set Build Command `npm run build` and Output Directory `dist`.
-3. Add Environment Variable:
+3. Add Environment Variables:
    - `VITE_API_BASE_URL=https://<backend-url>`
+   - `VITE_SUPABASE_URL=https://<project-ref>.supabase.co`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...` (or legacy `VITE_SUPABASE_ANON_KEY`)
 4. Deploy (`vercel.json` handles React Router SPA rewrites automatically).

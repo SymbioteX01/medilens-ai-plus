@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, BookOpen, MessageSquarePlus, Send, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpen, MessageSquarePlus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest, ApiError } from '../services/apiClient';
 import type {
@@ -75,6 +75,18 @@ export const AssistantPage: React.FC = () => {
     setShowEmergency(false);
     setError(null);
     setSearchParams(selectedReportId ? { report: selectedReportId } : {});
+  };
+
+  const handleDeleteConversation = async (convId: string) => {
+    try {
+      await apiRequest(`/api/chat/conversations/${convId}`, { method: 'DELETE' });
+      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      if (activeConvId === convId) {
+        handleNewChat();
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+    }
   };
 
   const handleSend = async (promptText?: string) => {
@@ -163,11 +175,11 @@ export const AssistantPage: React.FC = () => {
               ) : (
                 <ul className="space-y-1.5 max-h-[380px] overflow-y-auto">
                   {conversations.map((c) => (
-                    <li key={c.id}>
+                    <li key={c.id} className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => void loadConversation(c.id)}
-                        className={`w-full rounded-xl p-2.5 text-start text-xs transition-colors ${
+                        className={`min-w-0 flex-1 rounded-xl p-2.5 text-start text-xs transition-colors ${
                           c.id === activeConvId
                             ? 'bg-teal-tint font-bold text-teal-deep'
                             : 'hover:bg-ivory-soft text-ink-primary'
@@ -177,6 +189,14 @@ export const AssistantPage: React.FC = () => {
                         <p className="mt-0.5 text-[11px] text-ink-muted">
                           {c.message_count} messages
                         </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteConversation(c.id)}
+                        className="rounded-lg p-1.5 text-ink-muted hover:bg-terracotta-soft hover:text-terracotta"
+                        aria-label={`Delete conversation ${c.title}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </li>
                   ))}

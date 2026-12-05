@@ -100,3 +100,53 @@ def test_missing_reference_range_marks_uncertain(test_env):
     m = resp.json()["measurements"][0]
     assert m["abnormality_flag"] == "uncertain"
     assert m["is_uncertain"] is True
+
+
+def test_indian_lakh_numbers_one_sided_ranges_and_duplicate_upload(test_env):
+    client = test_env["client"]
+    headers, _ = register_and_get_headers(client, email="indianlab@example.com")
+
+    pdf_bytes = make_synthetic_report_pdf(
+        [
+            "DEMO DATA LIPID & CBC",
+            "Report Date: 2026-11-20",
+            "Platelet Count       1,50,000   /cumm   1,50,000 - 4,50,000",
+            "Total Cholesterol    215        mg/dL   < 200",
+            "HDL Cholesterol      48         mg/dL   > 40",
+        ]
+    )
+    first = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("indian_lipid.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert first.status_code == 200, first.text
+    measurements = {m["canonical_name"]: m for m in first.json()["measurements"]}
+
+    assert measurements["platelet_count"]["measured_value_num"] == 150000.0
+    assert measurements["platelet_count"]["abnormality_flag"] == "normal"
+
+    assert measurements["total_cholesterol"]["measured_value_num"] == 215.0
+    assert measurements["total_cholesterol"]["reference_range_raw"] == "< 200"
+    assert measurements["total_cholesterol"]["abnormality_flag"] == "outside_range"
+
+    assert measurements["hdl_cholesterol"]["measured_value_num"] == 48.0
+    assert measurements["hdl_cholesterol"]["reference_range_raw"] == "> 40"
+    assert measurements["hdl_cholesterol"]["abnormality_flag"] == "normal"
+
+    # Duplicate upload returns 409 Conflict instead of creating duplicate history
+    dup = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("indian_lipid.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert dup.status_code == 409
+
+    # Oversized (> 10 MB) upload rejected with 413
+    oversized = b"%PDF-1.4\n" + (b"0" * (11 * 1024 * 1024))
+    too_big = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("huge.pdf", oversized, "application/pdf")},
+    )
+    assert too_big.status_code == 413

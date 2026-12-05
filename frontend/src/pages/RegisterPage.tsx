@@ -32,6 +32,7 @@ export const RegisterPage: React.FC = () => {
   const [selectedLang, setSelectedLang] = useState<LanguageCode>(language);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verificationMsg, setVerificationMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const strength = useMemo(() => evaluateStrength(password), [password]);
@@ -39,6 +40,7 @@ export const RegisterPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setVerificationMsg(null);
 
     if (fullName.trim().length < 2) {
       setError(t.auth.errNameRequired);
@@ -60,8 +62,15 @@ export const RegisterPage: React.FC = () => {
     setSubmitting(true);
     try {
       setLanguage(selectedLang);
-      await register(fullName.trim(), email.trim(), password, selectedLang);
-      navigate('/onboarding/language', { replace: true });
+      const outcome = await register(fullName.trim(), email.trim(), password, selectedLang);
+      if (outcome.requiresEmailVerification) {
+        setVerificationMsg(
+          outcome.message ||
+            'Account created! Please check your email inbox and click the confirmation link before signing in.',
+        );
+      } else {
+        navigate('/onboarding/language', { replace: true });
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -93,7 +102,19 @@ export const RegisterPage: React.FC = () => {
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {verificationMsg ? (
+            <div className="space-y-4">
+              <Alert tone="success" title="Verify your email address">
+                {verificationMsg}
+              </Alert>
+              <Link to="/login" className="block">
+                <Button className="w-full" size="lg">
+                  {t.auth.signInBtn}
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <Input
               label={t.auth.fullName}
               type="text"
@@ -210,10 +231,11 @@ export const RegisterPage: React.FC = () => {
               required
             />
 
-            <Button type="submit" loading={submitting} className="w-full" size="lg">
-              {t.auth.signUpBtn}
-            </Button>
-          </form>
+              <Button type="submit" loading={submitting} className="w-full" size="lg">
+                {t.auth.signUpBtn}
+              </Button>
+            </form>
+          )}
 
           <p className="mt-6 text-center text-sm text-ink-secondary">
             {t.auth.haveAccount}{' '}

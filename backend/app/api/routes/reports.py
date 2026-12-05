@@ -138,6 +138,22 @@ async def upload_report(
     ext, mime_type = validate_uploaded_document(filename, content, settings)
 
     extraction_out = extract_document_text(ext, mime_type, content)
+    if extraction_out.extracted_text.strip():
+        duplicate = (
+            db.query(Report)
+            .filter(
+                Report.user_id == current_user.id,
+                Report.file_size_bytes == len(content),
+                Report.raw_extracted_text == extraction_out.extracted_text,
+            )
+            .first()
+        )
+        if duplicate:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"This exact report already exists in your history ('{duplicate.title}').",
+            )
+
     structured = extract_structured_medical_data(
         extraction_out.extracted_text,
         extraction_out.ocr_confidence,

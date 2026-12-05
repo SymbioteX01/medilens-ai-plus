@@ -10,10 +10,12 @@ export interface UserProfile {
 }
 
 export interface AuthSession {
-  access_token: string;
+  access_token?: string | null;
   refresh_token?: string | null;
   token_type: string;
-  user: UserProfile;
+  requires_email_verification?: boolean;
+  message?: string | null;
+  user?: UserProfile | null;
 }
 
 export interface HealthStatus {
