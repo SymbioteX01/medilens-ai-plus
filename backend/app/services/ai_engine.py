@@ -1,0 +1,379 @@
+import json
+import re
+from typing import Any, Dict, List, Optional, Protocol
+
+import httpx
+from fastapi import HTTPException, status
+
+from app.core.config import LANGUAGE_NAMES, Settings
+from app.db.models import ExtractedMeasurement, Report
+from app.schemas.report import ExplainTermResponse, MeasurementNote, MedicalSourceRef
+from app.services.knowledge_base import (
+    GENERAL_HEALTH_SOURCE,
+    build_knowledge_context_text,
+    retrieve_knowledge_for_terms,
+)
+
+EDUCATIONAL_DISCLAIMER = (
+    "MediLens AI+ provides educational report understanding only. It does not diagnose medical "
+    "conditions, prescribe medicines, or replace a qualified healthcare professional."
+)
+
+EMERGENCY_PATTERNS = [
+    r"\bchest pain\b",
+    r"\bsevere chest\b",
+    r"\bcan'?t breathe\b",
+    r"\bdifficulty breathing\b",
+    r"\bshortness of breath\b",
+    r"\bunconscious\b",
+    r"\bfainting\b",
+    r"\bpassed out\b",
+    r"\bheavy bleeding\b",
+    r"\bsevere bleeding\b",
+    r"\bsuicid(e|al)\b",
+    r"\bkill myself\b",
+    r"\bstroke\b",
+    r"\bseizure\b",
+    r"सीने में दर्द",
+    r"सांस लेने में तकलीफ",
+    r"छातीत दुख",
+    r"શ્વાસ",
+]
+
+
+def detect_emergency_intent(text: str) -> bool:
+    lowered = text.lower()
+    return any(re.search(pat, lowered, flags=re.IGNORECASE) for pat in EMERGENCY_PATTERNS)
+
+
+class LLMClient(Protocol):
+    def generate_text(self, system_prompt: str, user_prompt: str, json_mode: bool = False) -> str: ...
+
+
+class ConfiguredLLMClient:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    def generate_text(self, system_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
+        if not self.settings.is_llm_configured:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    f"AI provider ({self.settings.llm_provider}) API key is not configured on the server. "
+                    "Please configure GEMINI_API_KEY (or OPENAI_API_KEY) in the backend environment."
+                ),
+            )
+
+        if self.settings.llm_provider == "gemini":
+            return self._call_gemini(system_prompt, user_prompt, json_mode)
+        return self._call_openai_compatible(system_prompt, user_prompt, json_mode)
+
+    def _call_gemini(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.settings.gemini_model}:generateContent?key={self.settings.gemini_api_key}"
+        )
+        gen_cfg: Dict[str, Any] = {"temperature": 0.2}
+        if json_mode:
+            gen_cfg["responseMimeType"] = "application/json"
+
+        payload = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+
+        with httpx.Client(timeout=45.0) as client:
+            resp = client.post(url, json=payload)
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Gemini API returned error {resp.status_code}. Please verify your API key and quota.",
+            )
+
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="AI provider returned an empty response.",
+            )
+        parts = candidates[0].get("content", {}).get("parts", [])
+        return "".join(p.get("text", "") for p in parts).strip()
+
+    def _call_openai_compatible(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
+        url = f"{self.settings.openai_base_url.rstrip('/')}/chat/completions"
+        payload: Dict[str, Any] = {
+            "model": self.settings.openai_model,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+
+        with httpx.Client(timeout=45.0) as client:
+            resp = client.post(
+                url,
+                headers={"Authorization": f"Bearer {self.settings.openai_api_key}"},
+                json=payload,
+            )
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"LLM provider returned error {resp.status_code}. Please verify API key and configuration.",
+            )
+        data = resp.json()
+        return data["choices"][0]["message"]["content"].strip()
+
+
+def _parse_json_response(raw: str) -> Dict[str, Any]:
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+        if m:
+            return json.loads(m.group(0))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI response was not in valid structured format. Please try again.",
+        )
+
+
+def _format_measurements_for_prompt(measurements: List[ExtractedMeasurement]) -> str:
+    if not measurements:
+        return "No structured measurements were extracted from this report."
+    lines = []
+    for m in measurements:
+        lines.append(
+            f"- Test: {m.test_name} | Measured: {m.measured_value_raw} {m.unit or ''} | "
+            f"Report Reference Range: {m.reference_range_raw or 'Not clearly printed'} | "
+            f"Range Status: {m.abnormality_flag} | Confidence: {m.confidence:.2f}"
+        )
+    return "\n".join(lines)
+
+
+def generate_report_explanation(
+    report: Report,
+    measurements: List[ExtractedMeasurement],
+    language: str,
+    llm: LLMClient,
+) -> Dict[str, Any]:
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+    terms = [m.test_name for m in measurements]
+    kb_entries = retrieve_knowledge_for_terms(terms)
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+
+    system_prompt = (
+        "You are MediLens AI+, a patient-friendly medical report education assistant. "
+        "STRICT RULES:\n"
+        "1. NEVER diagnose a disease, prescribe medicines, or recommend dosage/treatment changes.\n"
+        "2. NEVER invent missing values, units, or reference ranges. Use ONLY values printed in the report data.\n"
+        "3. Evaluate values ONLY against the reference range printed on THIS report.\n"
+        "4. Preserve original medical test names, numbers, and units alongside simple explanations.\n"
+        "5. Clearly communicate uncertainty if any value, unit, or reference range is unclear or missing.\n"
+        f"6. Write ALL explanatory text naturally and warmly in {lang_label} (never literal machine-translated jargon). "
+        "If a concept cannot be expressed confidently in that language, state that limitation honestly.\n"
+        "7. Return strictly valid JSON with keys: summary (string), key_takeaways (array of strings), "
+        "measurement_notes (array of objects with test_name, plain_explanation, range_context, uncertainty_note), "
+        "questions_for_doctor (array of strings), limitations_and_uncertainty (string)."
+    )
+
+    user_prompt = (
+        f"Target Language: {lang_label} ({language})\n"
+        f"Report Title: {report.title}\n"
+        f"Report Date: {report.report_date or 'Not detected'}\n"
+        f"Extraction Confidence: {report.extraction_confidence:.2f} ({report.extraction_status})\n"
+        f"Uncertainty Warnings: {report.uncertainty_reasons}\n\n"
+        f"EXTRACTED MEASUREMENTS FROM THIS REPORT:\n{_format_measurements_for_prompt(measurements)}\n\n"
+        f"TRUSTED MEDICAL KNOWLEDGE REFERENCES:\n{kb_context}\n\n"
+        "Generate a calm, educational, structured JSON explanation."
+    )
+
+    raw = llm.generate_text(system_prompt, user_prompt, json_mode=True)
+    parsed = _parse_json_response(raw)
+
+    notes_raw = parsed.get("measurement_notes") or []
+    notes = [
+        MeasurementNote(
+            test_name=str(item.get("test_name", "")),
+            plain_explanation=str(item.get("plain_explanation", "")),
+            range_context=str(item.get("range_context", "")),
+            uncertainty_note=item.get("uncertainty_note"),
+        ).model_dump()
+        for item in notes_raw
+        if isinstance(item, dict)
+    ]
+
+    return {
+        "summary": str(parsed.get("summary", "")),
+        "key_takeaways": [str(x) for x in (parsed.get("key_takeaways") or [])],
+        "measurement_notes": notes,
+        "questions_for_doctor": [str(x) for x in (parsed.get("questions_for_doctor") or [])],
+        "limitations_and_uncertainty": str(
+            parsed.get(
+                "limitations_and_uncertainty",
+                "Lab measurements require clinical interpretation alongside symptoms and medical history.",
+            )
+        ),
+        "disclaimer": EDUCATIONAL_DISCLAIMER,
+        "sources": [s.model_dump() for s in sources],
+    }
+
+
+def generate_explain_anything(
+    term: str,
+    measurement: Optional[ExtractedMeasurement],
+    report: Report,
+    language: str,
+    llm: LLMClient,
+) -> ExplainTermResponse:
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+    kb_entries = retrieve_knowledge_for_terms([term])
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+
+    meas_context = "No matching numeric row selected."
+    if measurement:
+        meas_context = (
+            f"Test Name: {measurement.test_name}\n"
+            f"Measured Value: {measurement.measured_value_raw} {measurement.unit or ''}\n"
+            f"Report Reference Range: {measurement.reference_range_raw or 'Not clearly printed'}\n"
+            f"Abnormality Status (vs this report's range): {measurement.abnormality_flag}\n"
+            f"Extraction Confidence: {measurement.confidence:.2f}"
+        )
+
+    system_prompt = (
+        "You are MediLens AI+ 'Explain Anything' engine. "
+        "Explain the selected medical term for a patient without medical training.\n"
+        f"Respond naturally in {lang_label} while preserving the original medical term name, numbers, and units.\n"
+        "NEVER diagnose, prescribe, or invent missing values. Use ONLY the uploaded report's reference range.\n"
+        "Return strictly valid JSON with keys:\n"
+        "- what_it_means (string: what this test/term is)\n"
+        "- body_role (string: what it does in the human body)\n"
+        "- why_measured (string: why doctors measure it)\n"
+        "- what_report_says (string: exact value & unit from this report, or note if missing)\n"
+        "- range_relationship (string: how it relates to THIS report's printed reference range)\n"
+        "- doctor_clarifications (array of strings: practical questions/topics to clarify with a doctor)\n"
+        "- uncertainty_note (string or null: limitations or low-confidence warnings)"
+    )
+
+    user_prompt = (
+        f"Target Language: {lang_label} ({language})\n"
+        f"Selected Medical Term: {term}\n"
+        f"Report Title: {report.title}\n\n"
+        f"UPLOADED REPORT MEASUREMENT:\n{meas_context}\n\n"
+        f"TRUSTED MEDICAL REFERENCES:\n{kb_context}"
+    )
+
+    raw = llm.generate_text(system_prompt, user_prompt, json_mode=True)
+    parsed = _parse_json_response(raw)
+
+    return ExplainTermResponse(
+        term=term,
+        language=language,
+        what_it_means=str(parsed.get("what_it_means", "")),
+        body_role=str(parsed.get("body_role", "")),
+        why_measured=str(parsed.get("why_measured", "")),
+        what_report_says=str(parsed.get("what_report_says", "")),
+        range_relationship=str(parsed.get("range_relationship", "")),
+        doctor_clarifications=[str(x) for x in (parsed.get("doctor_clarifications") or [])],
+        uncertainty_note=parsed.get("uncertainty_note"),
+        sources=sources,
+        disclaimer=EDUCATIONAL_DISCLAIMER,
+    )
+
+
+def generate_chat_response(
+    user_message: str,
+    language: str,
+    history: List[Dict[str, str]],
+    report: Optional[Report],
+    measurements: List[ExtractedMeasurement],
+    llm: LLMClient,
+) -> Dict[str, Any]:
+    emergency = detect_emergency_intent(user_message)
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+
+    terms = [m.test_name for m in measurements] + [user_message]
+    kb_entries = retrieve_knowledge_for_terms(terms)
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+
+    if report:
+        report_ctx = (
+            f"SELECTED REPORT: {report.title} (Date: {report.report_date or 'Unknown'}, "
+            f"Confidence: {report.extraction_confidence:.2f})\n"
+            f"MEASUREMENTS:\n{_format_measurements_for_prompt(measurements)}\n"
+            f"UNCERTAINTY NOTES: {report.uncertainty_reasons}"
+        )
+    else:
+        report_ctx = "NO REPORT SELECTED. Answer in general educational mode only and do NOT invent any patient values."
+
+    history_str = "\n".join(f"{h['role'].upper()}: {h['content']}" for h in history[-8:])
+
+    system_prompt = (
+        "You are MediLens AI+ Multilingual Health Assistant.\n"
+        f"Reply in {lang_label} ({language}). Accept questions in any supported Indian language or mixed language (Hinglish, Tanglish, etc.).\n"
+        "MANDATORY SAFETY & GROUNDING RULES:\n"
+        "1. Clearly distinguish facts extracted from the uploaded report vs. general educational medical knowledge.\n"
+        "2. NEVER invent values, dates, or tests not present in the SELECTED REPORT.\n"
+        "3. If the user asks about a test not in the report, explicitly state it is not present in the selected report.\n"
+        "4. NEVER diagnose diseases, prescribe medicines, or recommend dosage changes.\n"
+        "5. If emergency symptoms are mentioned, prioritize advising immediate emergency medical care (112 / 108 in India).\n"
+        "6. Return strictly valid JSON with keys: reply (string), referenced_tests (array of strings)."
+    )
+
+    user_prompt = (
+        f"{report_ctx}\n\n"
+        f"TRUSTED MEDICAL REFERENCES:\n{kb_context}\n\n"
+        f"RECENT CONVERSATION:\n{history_str}\n\n"
+        f"USER QUESTION: {user_message}"
+    )
+
+    raw = llm.generate_text(system_prompt, user_prompt, json_mode=True)
+    parsed = _parse_json_response(raw)
+
+    reply_text = str(parsed.get("reply", "")).strip()
+    if emergency:
+        emergency_prefix = (
+            "[URGENT SAFETY NOTICE] If you or someone else is experiencing chest pain, severe trouble "
+            "breathing, fainting, heavy bleeding, or another medical emergency, please seek immediate "
+            "in-person emergency care or call 112 / 108 in India.\n\n"
+        )
+        reply_text = emergency_prefix + reply_text
+
+    return {
+        "reply": reply_text,
+        "emergency_triggered": emergency,
+        "referenced_tests": [str(t) for t in (parsed.get("referenced_tests") or [])],
+        "sources": [s.model_dump() for s in sources] if sources else [GENERAL_HEALTH_SOURCE.model_dump()],
+    }
+
+
+def generate_comparison_summary(
+    comparable_text: str,
+    non_comparable_notes: List[str],
+    language: str,
+    llm: LLMClient,
+) -> str:
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+    system_prompt = (
+        "You are MediLens AI+ Health Progress Assistant.\n"
+        f"Explain observed changes across historical reports in simple {lang_label} ({language}).\n"
+        "STRICT RULES:\n"
+        "1. Preserve exact numeric values, dates, and units.\n"
+        "2. NEVER compare unrelated tests or different units.\n"
+        "3. NEVER claim that a change proves a disease or recovery.\n"
+        "4. Recommend discussing trends with a qualified clinician."
+    )
+    user_prompt = (
+        f"COMPARABLE TEST SERIES:\n{comparable_text}\n\n"
+        f"SEPARATED / NON-COMPARABLE NOTES:\n{non_comparable_notes}"
+    )
+    return llm.generate_text(system_prompt, user_prompt, json_mode=False)

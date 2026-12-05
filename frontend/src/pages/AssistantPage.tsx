@@ -1,0 +1,319 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, BookOpen, MessageSquarePlus, Send, Sparkles } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { apiRequest, ApiError } from '../services/apiClient';
+import type {
+  ChatMessageItem,
+  ConversationDetail,
+  ConversationSummary,
+  MedicalReportSummary,
+} from '../types/api';
+import { AppShell } from '../components/layout/AppShell';
+import { Alert, Badge, Button, Card, Skeleton } from '../components/ui/Primitives';
+
+export const AssistantPage: React.FC = () => {
+  const { t, language } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialReportId = searchParams.get('report') || '';
+  const initialConvId = searchParams.get('conversation') || '';
+
+  const [reports, setReports] = useState<MedicalReportSummary[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [selectedReportId, setSelectedReportId] = useState<string>(initialReportId);
+  const [activeConvId, setActiveConvId] = useState<string | null>(initialConvId || null);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [input, setInput] = useState('');
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showEmergency, setShowEmergency] = useState(false);
+
+  const loadSidebar = useCallback(async () => {
+    const [repList, convList] = await Promise.all([
+      apiRequest<MedicalReportSummary[]>('/api/reports'),
+      apiRequest<ConversationSummary[]>('/api/chat/conversations'),
+    ]);
+    setReports(repList);
+    setConversations(convList);
+  }, []);
+
+  const loadConversation = useCallback(async (convId: string) => {
+    const detail = await apiRequest<ConversationDetail>(`/api/chat/conversations/${convId}`);
+    setActiveConvId(detail.id);
+    setMessages(detail.messages);
+    if (detail.report_id) {
+      setSelectedReportId(detail.report_id);
+    }
+    setShowEmergency(detail.messages.some((m) => m.emergency_triggered));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      setLoadingInit(true);
+      try {
+        await loadSidebar();
+        if (initialConvId && active) {
+          await loadConversation(initialConvId);
+        }
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+      } finally {
+        if (active) setLoadingInit(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [initialConvId, loadConversation, loadSidebar, t.common.errorGeneric]);
+
+  const handleNewChat = () => {
+    setActiveConvId(null);
+    setMessages([]);
+    setShowEmergency(false);
+    setError(null);
+    setSearchParams(selectedReportId ? { report: selectedReportId } : {});
+  };
+
+  const handleSend = async (promptText?: string) => {
+    const text = (promptText ?? input).trim();
+    if (!text || sending) return;
+
+    setSending(true);
+    setError(null);
+    if (!promptText) setInput('');
+
+    try {
+      const response = await apiRequest<{
+        conversation_id: string;
+        user_message: ChatMessageItem;
+        assistant_message: ChatMessageItem;
+      }>('/api/chat/message', {
+        method: 'POST',
+        body: JSON.stringify({
+          conversation_id: activeConvId,
+          report_id: selectedReportId || null,
+          language,
+          message: text,
+        }),
+      });
+
+      setActiveConvId(response.conversation_id);
+      setMessages((prev) => [...prev, response.user_message, response.assistant_message]);
+      if (response.assistant_message.emergency_triggered) {
+        setShowEmergency(true);
+      }
+      await loadSidebar();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+      if (!promptText) setInput(text);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-ink-primary sm:text-3xl">{t.chat.title}</h1>
+            <p className="mt-1 text-sm text-ink-secondary">{t.chat.subtitle}</p>
+          </div>
+          <Button variant="outline" icon={<MessageSquarePlus className="h-4 w-4" />} onClick={handleNewChat}>
+            {t.chat.newChat}
+          </Button>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+          {/* Sidebar: Context & History */}
+          <div className="space-y-4">
+            <Card padding="sm">
+              <label
+                htmlFor="chat-report-context"
+                className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-ink-muted"
+              >
+                {t.chat.selectReportContext}
+              </label>
+              <select
+                id="chat-report-context"
+                value={selectedReportId}
+                onChange={(e) => setSelectedReportId(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3 py-2 text-sm font-medium text-ink-primary focus:border-teal-deep focus:outline-none"
+              >
+                <option value="">{t.chat.noReportContext}</option>
+                {reports.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title}
+                  </option>
+                ))}
+              </select>
+            </Card>
+
+            <Card padding="sm">
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.chat.historyTitle}
+              </h2>
+              {loadingInit ? (
+                <Skeleton className="h-24 w-full" />
+              ) : conversations.length === 0 ? (
+                <p className="text-xs text-ink-muted">{t.chat.emptyState}</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-[380px] overflow-y-auto">
+                  {conversations.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => void loadConversation(c.id)}
+                        className={`w-full rounded-xl p-2.5 text-start text-xs transition-colors ${
+                          c.id === activeConvId
+                            ? 'bg-teal-tint font-bold text-teal-deep'
+                            : 'hover:bg-ivory-soft text-ink-primary'
+                        }`}
+                      >
+                        <p className="truncate">{c.title}</p>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          {c.message_count} messages
+                        </p>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* Chat Workspace */}
+          <Card padding="none" className="flex min-h-[540px] flex-col overflow-hidden">
+            {showEmergency && (
+              <div className="border-b border-terracotta/30 bg-terracotta-soft px-5 py-3.5 text-sm font-semibold text-terracotta-dark flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{t.chat.emergencyBanner}</span>
+              </div>
+            )}
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {messages.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center py-8 text-center">
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-tint text-teal-deep">
+                    <Sparkles className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="max-w-md text-sm text-ink-secondary">{t.chat.emptyState}</p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    {[
+                      t.chat.suggestion1,
+                      t.chat.suggestion2,
+                      t.chat.suggestion3,
+                      t.chat.suggestion4,
+                    ].map((prompt, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => void handleSend(prompt)}
+                        className="rounded-full border border-[#DFD8C8] bg-ivory-soft px-3.5 py-2 text-xs font-semibold text-ink-primary hover:border-teal-deep hover:bg-teal-tint/40"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                        msg.role === 'user'
+                          ? 'bg-teal-deep text-white'
+                          : 'border border-[#E5DFD2] bg-ivory-soft/75 text-ink-primary'
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+
+                      {msg.role === 'assistant' && msg.referenced_tests.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {msg.referenced_tests.map((testName, idx) => (
+                            <Badge key={idx} tone="teal">
+                              {testName}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      {msg.role === 'assistant' && msg.sources.length > 0 && (
+                        <div className="mt-2 border-t border-[#DFD8C8] pt-2 text-xs text-ink-muted">
+                          <span className="inline-flex items-center gap-1 font-bold">
+                            <BookOpen className="h-3 w-3" aria-hidden="true" />
+                            Sources:
+                          </span>{' '}
+                          {msg.sources.map((s, idx) => (
+                            <span key={s.id}>
+                              <a
+                                href={s.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-teal-deep hover:underline"
+                              >
+                                {s.title}
+                              </a>
+                              {idx < msg.sources.length - 1 ? ', ' : ''}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {sending && (
+                <div className="flex justify-start">
+                  <div className="rounded-2xl border border-[#E5DFD2] bg-ivory-soft px-4 py-3 text-xs font-semibold text-ink-secondary">
+                    {t.chat.thinking}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {error && (
+              <div className="px-5 pb-3">
+                <Alert tone="error" title={t.common.configMissingTitle}>
+                  {error}
+                </Alert>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSend();
+              }}
+              className="flex items-center gap-2 border-t border-[#E5DFD2] bg-white p-4"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={t.chat.inputPlaceholder}
+                className="flex-1 rounded-xl border border-[#D7D0C0] bg-ivory-paper px-4 py-2.5 text-sm text-ink-primary focus:border-teal-deep focus:outline-none"
+                disabled={sending}
+              />
+              <Button
+                type="submit"
+                loading={sending}
+                disabled={!input.trim()}
+                icon={<Send className="h-4 w-4 rtl:rotate-180" />}
+              >
+                {t.chat.sendBtn}
+              </Button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </AppShell>
+  );
+};

@@ -1,0 +1,35 @@
+:root {
+  /* Brand & Cultural Palette */
+  --color-teal-deep: #0B625B;
+  --color-teal-hover: #084D47;
+  --color-teal-tint: #E6F1EF;
+  --color-ivory-warm: #E9E2D3;
+  --color-ivory-soft: #F5F1E8;
+  --color-ivory-paper: #FBF9F4;
+  --color-saffron: #E99A36;
+  --color-saffron-soft: #FDF3E4;
+  --color-sage-soft: #B9D8CF;
+  --color-terracotta: #A95F4C;
+  --color-terracotta-soft: #F8ECE9;
+
+  /* Typography & Neutral Hierarchy */
+  --color-ink-primary: #162422;
+  --color-ink-secondary: #455754;
+  --color-ink-muted: #6E7E7B;
+  --color-border-subtle: #DFD8C8;
+  --color-surface-white: #FFFFFF;
+
+  /* Radii & Spacing */
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-pill: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

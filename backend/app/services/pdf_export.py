@@ -1,0 +1,138 @@
+import io
+from typing import List, Optional
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from app.core.config import LANGUAGE_NAMES
+from app.db.models import ExtractedMeasurement, Report, ReportExplanation
+from app.services.ai_engine import EDUCATIONAL_DISCLAIMER
+
+
+def _safe_ascii_fallback(text: str) -> str:
+    # ReportLab built-in Helvetica renders Latin-1; replace unsupported characters cleanly only if needed
+    # while keeping full Unicode in UTF-8 JSON/UI and preserving numeric values & medical names.
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def generate_explanation_pdf(
+    report: Report,
+    measurements: List[ExtractedMeasurement],
+    explanation: Optional[ReportExplanation],
+    language: str,
+) -> bytes:
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "MediLensTitle",
+        parent=styles["Heading1"],
+        fontSize=18,
+        textColor=colors.HexColor("#0B625B"),
+        spaceAfter=6,
+    )
+    h2_style = ParagraphStyle(
+        "MediLensH2",
+        parent=styles["Heading2"],
+        fontSize=13,
+        textColor=colors.HexColor("#0B625B"),
+        spaceBefore=12,
+        spaceAfter=6,
+    )
+    body_style = ParagraphStyle(
+        "MediLensBody",
+        parent=styles["Normal"],
+        fontSize=10,
+        leading=14,
+        textColor=colors.HexColor("#162422"),
+    )
+    disclaimer_style = ParagraphStyle(
+        "MediLensDisclaimer",
+        parent=styles["Normal"],
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor("#864838"),
+        backColor=colors.HexColor("#F8ECE9"),
+        borderPadding=8,
+    )
+
+    story = []
+    story.append(Paragraph("MediLens AI+ - Medical Report Summary", title_style))
+    story.append(
+        Paragraph(
+            _safe_ascii_fallback(
+                f"Report: {report.title} | Date: {report.report_date or 'Not detected'} | "
+                f"Language: {LANGUAGE_NAMES.get(language, language)} | "
+                f"Extraction Confidence: {round(report.extraction_confidence * 100)}%"
+            ),
+            body_style,
+        )
+    )
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(EDUCATIONAL_DISCLAIMER, disclaimer_style))
+
+    story.append(Paragraph("Extracted Lab Measurements (Original Values Preserved)", h2_style))
+    table_data = [["Test Name", "Measured Value", "Unit", "Report Reference Range", "Status"]]
+    for m in measurements:
+        table_data.append(
+            [
+                _safe_ascii_fallback(m.test_name),
+                _safe_ascii_fallback(m.measured_value_raw),
+                _safe_ascii_fallback(m.unit or "-"),
+                _safe_ascii_fallback(m.reference_range_raw or "Not printed"),
+                _safe_ascii_fallback(m.abnormality_flag),
+            ]
+        )
+
+    if len(table_data) == 1:
+        table_data.append(["No structured values extracted", "-", "-", "-", "needs_review"])
+
+    table = Table(table_data, colWidths=[52 * mm, 26 * mm, 24 * mm, 44 * mm, 26 * mm])
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B625B")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DFD8C8")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FBF9F4")]),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    story.append(table)
+
+    if explanation:
+        story.append(Paragraph("Explanation Summary", h2_style))
+        story.append(Paragraph(_safe_ascii_fallback(explanation.summary), body_style))
+
+        if explanation.key_takeaways:
+            story.append(Paragraph("Key Takeaways", h2_style))
+            for item in explanation.key_takeaways:
+                story.append(Paragraph(_safe_ascii_fallback(f"- {item}"), body_style))
+
+        if explanation.questions_for_doctor:
+            story.append(Paragraph("Questions for Your Doctor", h2_style))
+            for q in explanation.questions_for_doctor:
+                story.append(Paragraph(_safe_ascii_fallback(f"- {q}"), body_style))
+
+        story.append(Paragraph("Limitations & Uncertainty", h2_style))
+        story.append(
+            Paragraph(_safe_ascii_fallback(explanation.limitations_and_uncertainty), body_style)
+        )
+
+    doc.build(story)
+    return buffer.getvalue()

@@ -1,0 +1,37 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color: var(--color-ink-primary);
+    background-color: var(--color-ivory-paper);
+  }
+
+  body {
+    font-family: 'Manrope', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati',
+      'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi',
+      'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Arabic', system-ui, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* Ensure proper Indic & Urdu script line heights and wrapping */
+  [lang='ur'] {
+    line-height: 1.85;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0B625B;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle Indian geometric jaali-inspired border accent (used sparingly) */
+.jaali-subtle-bg {
+  background-image: radial-gradient(rgba(11, 98, 91, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
