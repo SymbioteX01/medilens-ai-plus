@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   MessageSquare,
+  Mic,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import {
   Modal,
   Skeleton,
 } from '../components/ui/Primitives';
+import { VoiceAgentPanel } from '../components/voice/VoiceAgentPanel';
 
 export const ReportDetailPage: React.FC = () => {
   const { reportId } = useParams<{ reportId: string }>();
@@ -47,6 +49,7 @@ export const ReportDetailPage: React.FC = () => {
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
@@ -206,6 +209,14 @@ export const ReportDetailPage: React.FC = () => {
                   {t.report.askAboutReport}
                 </Button>
               </Link>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Mic className="h-4 w-4" />}
+                onClick={() => setShowVoiceModal(true)}
+              >
+                {t.voice.tabVoice}
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
@@ -570,6 +581,23 @@ export const ReportDetailPage: React.FC = () => {
           )
         ) : (
           <Skeleton className="h-96 w-full" />
+        )}
+      </Modal>
+
+      {/* Conversational Voice Agent Modal */}
+      <Modal
+        open={showVoiceModal}
+        onClose={() => setShowVoiceModal(false)}
+        title={t.voice.title}
+        subtitle={report?.title}
+        maxWidthClass="max-w-3xl"
+      >
+        {showVoiceModal && report && (
+          <VoiceAgentPanel
+            reportId={report.id}
+            reportTitle={report.title}
+            compact
+          />
         )}
       </Modal>
     </AppShell>

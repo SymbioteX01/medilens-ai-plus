@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, BookOpen, MessageSquarePlus, Send, Sparkles, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookOpen,
+  MessageSquare,
+  MessageSquarePlus,
+  Mic,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest, ApiError, isAiConfigError } from '../services/apiClient';
 import type {
@@ -11,12 +20,16 @@ import type {
 } from '../types/api';
 import { AppShell } from '../components/layout/AppShell';
 import { Alert, Badge, Button, Card, Skeleton } from '../components/ui/Primitives';
+import { VoiceAgentPanel } from '../components/voice/VoiceAgentPanel';
 
 export const AssistantPage: React.FC = () => {
   const { t, language } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialReportId = searchParams.get('report') || '';
   const initialConvId = searchParams.get('conversation') || '';
+  const initialMode = searchParams.get('mode') === 'voice' ? 'voice' : 'text';
+
+  const [assistantMode, setAssistantMode] = useState<'text' | 'voice'>(initialMode);
 
   const [reports, setReports] = useState<MedicalReportSummary[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -134,9 +147,45 @@ export const AssistantPage: React.FC = () => {
             <h1 className="text-2xl font-extrabold text-ink-primary sm:text-3xl">{t.chat.title}</h1>
             <p className="mt-1 text-sm text-ink-secondary">{t.chat.subtitle}</p>
           </div>
-          <Button variant="outline" icon={<MessageSquarePlus className="h-4 w-4" />} onClick={handleNewChat}>
-            {t.chat.newChat}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Assistant interaction mode"
+              className="inline-flex rounded-xl border border-[#D7D0C0] bg-white p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={assistantMode === 'text'}
+                onClick={() => setAssistantMode('text')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  assistantMode === 'text'
+                    ? 'bg-teal-deep text-white'
+                    : 'text-ink-secondary hover:text-ink-primary'
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.voice.tabText}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={assistantMode === 'voice'}
+                onClick={() => setAssistantMode('voice')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  assistantMode === 'voice'
+                    ? 'bg-teal-deep text-white'
+                    : 'text-ink-secondary hover:text-ink-primary'
+                }`}
+              >
+                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.voice.tabVoice}</span>
+              </button>
+            </div>
+            <Button variant="outline" icon={<MessageSquarePlus className="h-4 w-4" />} onClick={handleNewChat}>
+              {t.chat.newChat}
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
@@ -205,8 +254,21 @@ export const AssistantPage: React.FC = () => {
             </Card>
           </div>
 
-          {/* Chat Workspace */}
-          <Card padding="none" className="flex min-h-[540px] flex-col overflow-hidden">
+          {/* Chat or Voice Workspace */}
+          {assistantMode === 'voice' ? (
+            <VoiceAgentPanel
+              reportId={selectedReportId || null}
+              reportTitle={
+                reports.find((r) => r.id === selectedReportId)?.title || null
+              }
+              conversationId={activeConvId}
+              onConversationCreated={(cid) => {
+                setActiveConvId(cid);
+                void loadSidebar();
+              }}
+            />
+          ) : (
+            <Card padding="none" className="flex min-h-[540px] flex-col overflow-hidden">
             {showEmergency && (
               <div className="border-b border-terracotta/30 bg-terracotta-soft px-5 py-3.5 text-sm font-semibold text-terracotta-dark flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -335,6 +397,7 @@ export const AssistantPage: React.FC = () => {
               </Button>
             </form>
           </Card>
+          )}
         </div>
       </div>
     </AppShell>

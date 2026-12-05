@@ -50,6 +50,18 @@ export function buildApiUrl(path: string): string {
   return `${API_BASE_URL}${normalized}`;
 }
 
+export function buildWsUrl(path: string): string {
+  const httpUrl = buildApiUrl(path);
+  if (httpUrl.startsWith('https://')) {
+    return `wss://${httpUrl.slice('https://'.length)}`;
+  }
+  if (httpUrl.startsWith('http://')) {
+    return `ws://${httpUrl.slice('http://'.length)}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${httpUrl}`;
+}
+
 let refreshInFlight: Promise<string | null> | null = null;
 
 async function attemptTokenRefresh(): Promise<string | null> {

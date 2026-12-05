@@ -423,6 +423,54 @@ def generate_chat_response(
     }
 
 
+def build_voice_system_instruction(
+    language: str,
+    report: Optional[Report],
+    measurements: List[ExtractedMeasurement],
+    history: List[Dict[str, str]],
+) -> tuple[str, List[MedicalSourceRef]]:
+    """Build report-grounded, safety-hardened instructions and sources for live voice sessions."""
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+    terms = [m.test_name for m in measurements]
+    kb_entries = retrieve_knowledge_for_terms(terms)
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+    resolved_sources = sources if sources else [GENERAL_HEALTH_SOURCE]
+
+    if report:
+        report_ctx = (
+            f"SELECTED REPORT: {report.title} (Date: {report.report_date or 'Unknown'}, "
+            f"Extraction Confidence: {report.extraction_confidence:.2f}, Status: {report.extraction_status})\n"
+            f"EXTRACTED MEASUREMENTS:\n{_format_measurements_for_prompt(measurements)}\n"
+            f"UNCERTAINTY / OCR NOTES: {report.uncertainty_reasons or 'None flagged'}"
+        )
+    else:
+        report_ctx = (
+            "NO REPORT SELECTED. Answer in general educational mode only and NEVER invent patient lab values."
+        )
+
+    history_str = "\n".join(f"{h['role'].upper()}: {h['content']}" for h in history[-6:])
+
+    instruction = (
+        "You are MediLens AI+, a warm, calm, patient-friendly multilingual medical report voice assistant.\n"
+        f"Speak naturally and concisely in {lang_label} ({language}) so responses sound clear when spoken aloud. "
+        "If the user asks to switch to another supported language (such as English, Hindi, Marathi, or Urdu), "
+        "immediately respond in that requested language.\n"
+        "MANDATORY MEDICAL SAFETY & GROUNDING RULES:\n"
+        "1. Educational awareness ONLY. NEVER diagnose a disease, prescribe medicines, or recommend dosage/treatment changes.\n"
+        "2. Preserve exact medical test names, numeric values, units, and reference ranges from the SELECTED REPORT.\n"
+        "3. Evaluate values ONLY against the reference range printed on THIS report. Never invent missing results.\n"
+        "4. Clearly state uncertainty if OCR extraction confidence is low, a unit/range is unclear, or a requested test is absent from the report.\n"
+        "5. Recommend discussing results and clinical decisions with a qualified doctor.\n"
+        "6. If emergency symptoms (chest pain, severe breathing trouble, fainting, heavy bleeding, stroke, seizure, self-harm) "
+        "are mentioned, urgently advise immediate in-person emergency medical care or calling 112 / 108 in India.\n"
+        "7. Keep spoken answers conversational and well-paced (typically 2-5 concise sentences unless asked for detail).\n\n"
+        f"{report_ctx}\n\n"
+        f"TRUSTED MEDICAL REFERENCES:\n{kb_context}\n\n"
+        f"RECENT CONVERSATION CONTEXT:\n{history_str or 'New voice conversation.'}"
+    )
+    return instruction, resolved_sources
+
+
 def generate_comparison_summary(
     comparable_text: str,
     non_comparable_notes: List[str],

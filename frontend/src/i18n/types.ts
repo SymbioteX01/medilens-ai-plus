@@ -233,4 +233,32 @@ export interface TranslationDictionary {
     configMissingTitle: string;
     demoDataBadge: string;
   };
+  voice: {
+    tabText: string;
+    tabVoice: string;
+    title: string;
+    subtitle: string;
+    startBtn: string;
+    endBtn: string;
+    muteBtn: string;
+    unmuteBtn: string;
+    interruptBtn: string;
+    pauseBtn: string;
+    resumeBtn: string;
+    replayBtn: string;
+    modeLive: string;
+    modeFallback: string;
+    stateIdle: string;
+    stateListening: string;
+    stateProcessing: string;
+    stateSpeaking: string;
+    stateInterrupted: string;
+    stateReconnecting: string;
+    stateError: string;
+    stateEnded: string;
+    connConnected: string;
+    connDisconnected: string;
+    typeFallbackPlaceholder: string;
+    privacyNote: string;
+  };
 }

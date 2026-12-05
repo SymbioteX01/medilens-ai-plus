@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"  # 'gemini' or 'openai_compatible'
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_live_model: str = "gemini-3.1-flash-live-preview"
+    gemini_live_voice: str = "Aoede"
+    voice_session_ttl_seconds: int = 300
 
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
@@ -93,6 +96,14 @@ class Settings(BaseSettings):
         if self.llm_provider == "openai_compatible":
             return bool(self.openai_api_key and not self.openai_api_key.startswith("YOUR_"))
         return False
+
+    @property
+    def is_gemini_live_configured(self) -> bool:
+        return (
+            self.llm_provider == "gemini"
+            and self.is_llm_configured
+            and bool(self.gemini_live_model.strip())
+        )
 
     @property
     def effective_supabase_public_key(self) -> str:

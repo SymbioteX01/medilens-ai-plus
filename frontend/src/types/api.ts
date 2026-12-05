@@ -159,3 +159,57 @@ export interface ComparisonResult {
   ai_error: string | null;
   disclaimer: string;
 }
+
+export type VoiceMode = 'gemini_live' | 'fallback_pipeline';
+
+export type VoiceState =
+  | 'idle'
+  | 'listening'
+  | 'processing'
+  | 'speaking'
+  | 'interrupted'
+  | 'reconnecting'
+  | 'error'
+  | 'ended';
+
+export interface VoiceSessionResponse {
+  session_token: string;
+  ws_path: string;
+  mode: VoiceMode;
+  live_available: boolean;
+  live_model: string | null;
+  language: LanguageCode;
+  language_name: string;
+  report_id: string | null;
+  report_title: string | null;
+  conversation_id: string | null;
+  expires_in_seconds: number;
+  disclaimer: string;
+}
+
+export interface VoiceLanguageCapability {
+  code: LanguageCode;
+  name: string;
+  bcp47: string;
+  dir: 'ltr' | 'rtl';
+  live_audio_supported: boolean;
+  browser_speech_note: string;
+}
+
+export interface VoiceCapabilitiesResponse {
+  live_available: boolean;
+  live_model: string | null;
+  fallback_available: boolean;
+  audio_persisted: boolean;
+  languages: VoiceLanguageCapability[];
+}
+
+export interface VoiceTurnItem {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  language: LanguageCode;
+  emergency_triggered: boolean;
+  sources: MedicalSourceRef[];
+  interrupted?: boolean;
+}
