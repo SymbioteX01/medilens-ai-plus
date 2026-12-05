@@ -1,4 +1,9 @@
+import httpx
+import pytest
+from fastapi import HTTPException
+
 from app.api.deps import get_llm_client
+from app.core.config import Settings
 from app.services.ai_engine import ConfiguredLLMClient
 from tests.conftest import make_synthetic_report_pdf
 from tests.test_auth import register_and_get_headers
@@ -112,3 +117,138 @@ def test_chat_grounding_mixed_language_and_emergency_safety(test_env):
     assert q2.status_code == 200
     assert q2.json()["assistant_message"]["emergency_triggered"] is True
     assert "112" in q2.json()["assistant_message"]["content"]
+
+
+def test_default_gemini_model_and_header_auth(monkeypatch):
+    default_settings = Settings()
+    assert default_settings.gemini_model == "gemini-3.5-flash-lite"
+
+    captured = {}
+    fake_secret = "AIzaFakeSecretKeyForUnitTestOnly12345"
+
+    class FakeResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            captured["url"] = url
+            captured["headers"] = headers or {}
+            captured["json"] = json
+            return FakeResponse()
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+
+    client = ConfiguredLLMClient(
+        Settings(
+            llm_provider="gemini",
+            gemini_api_key=fake_secret,
+            gemini_model="models/gemini-3.5-flash-lite",
+        )
+    )
+    out = client.generate_text("sys", "user", json_mode=True)
+    assert out == "OK"
+    assert captured["url"] == (
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+    )
+    assert fake_secret not in captured["url"]
+    assert captured["headers"].get("x-goog-api-key") == fake_secret
+    assert captured["json"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+@pytest.mark.parametrize(
+    ("upstream_status", "expected_status", "expected_phrase"),
+    [
+        (404, 502, "404"),
+        (401, 502, "authentication failed"),
+        (403, 502, "authentication failed"),
+        (429, 429, "quota"),
+        (500, 502, "server error"),
+        (503, 502, "server error"),
+    ],
+)
+def test_gemini_error_status_distinction_and_no_secret_leak(
+    monkeypatch, upstream_status, expected_status, expected_phrase
+):
+    fake_secret = "AIzaDoNotLeakThisSecret999"
+    patient_marker = "Patient: Synthetic Test Name Hemoglobin 9.8"
+
+    class FakeErrorResponse:
+        status_code = upstream_status
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            return FakeErrorResponse()
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+
+    client = ConfiguredLLMClient(
+        Settings(
+            llm_provider="gemini",
+            gemini_api_key=fake_secret,
+            gemini_model="gemini-3.5-flash-lite",
+        )
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        client.generate_text("system", patient_marker)
+
+    exc = exc_info.value
+    assert exc.status_code == expected_status
+    detail_lower = str(exc.detail).lower()
+    assert expected_phrase in detail_lower
+    assert fake_secret not in str(exc.detail)
+    assert patient_marker not in str(exc.detail)
+
+
+def test_gemini_timeout_handled_cleanly(monkeypatch):
+    fake_secret = "AIzaTimeoutSecretCheck123"
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            raise httpx.ReadTimeout(f"timeout calling {url}?key={fake_secret}")
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+
+    client = ConfiguredLLMClient(
+        Settings(
+            llm_provider="gemini",
+            gemini_api_key=fake_secret,
+            gemini_model="gemini-3.5-flash-lite",
+        )
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        client.generate_text("system", "hello")
+
+    assert exc_info.value.status_code == 504
+    assert "timed out" in str(exc_info.value.detail).lower()
+    assert fake_secret not in str(exc_info.value.detail)

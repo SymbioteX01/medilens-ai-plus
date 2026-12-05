@@ -14,6 +14,12 @@ export class ApiError extends Error {
   }
 }
 
+export function isAiConfigError(message: string): boolean {
+  return /not configured|GEMINI_API_KEY|GEMINI_MODEL|OPENAI_API_KEY|authentication failed|error 404|was not found/i.test(
+    message,
+  );
+}
+
 const TOKEN_STORAGE_KEY = 'medilens_access_token';
 const REFRESH_STORAGE_KEY = 'medilens_refresh_token';
 

@@ -89,7 +89,7 @@ npm run build
 - **Backend Hosting**: Render Free Web Service / Hugging Face Spaces Docker (₹0 free tier)
 - **Database, Auth & Private Storage**: Supabase Free Tier (₹0)
 - **OCR & PDF Extraction**: Open-source PyMuPDF + RapidOCR ONNX Runtime (₹0, no external OCR billing)
-- **AI Provider**: Google Gemini API Free Tier (`gemini-2.5-flash`) with per-user sliding-window rate limits (`RATE_LIMIT_UPLOADS_PER_HOUR`, `RATE_LIMIT_AI_PER_HOUR`)
+- **AI Provider**: Google Gemini API Free Tier (`gemini-3.5-flash-lite`) with per-user sliding-window rate limits (`RATE_LIMIT_UPLOADS_PER_HOUR`, `RATE_LIMIT_AI_PER_HOUR`)
 
 ---
 

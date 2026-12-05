@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, BookOpen, MessageSquarePlus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, isAiConfigError } from '../services/apiClient';
 import type {
   ChatMessageItem,
   ConversationDetail,
@@ -301,7 +301,10 @@ export const AssistantPage: React.FC = () => {
 
             {error && (
               <div className="px-5 pb-3">
-                <Alert tone="error" title={t.common.configMissingTitle}>
+                <Alert
+                  tone="error"
+                  title={isAiConfigError(error) ? t.common.configMissingTitle : undefined}
+                >
                   {error}
                 </Alert>
               </div>

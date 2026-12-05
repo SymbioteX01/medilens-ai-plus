@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { apiDownloadBlob, apiRequest, ApiError } from '../services/apiClient';
+import { apiDownloadBlob, apiRequest, ApiError, isAiConfigError } from '../services/apiClient';
 import type {
   ExplainTermResponse,
   ExtractedMeasurement,
@@ -359,7 +359,11 @@ export const ReportDetailPage: React.FC = () => {
                 </div>
 
                 {explainError && (
-                  <Alert tone="error" title={t.common.configMissingTitle} className="mb-4">
+                  <Alert
+                    tone="error"
+                    title={isAiConfigError(explainError) ? t.common.configMissingTitle : undefined}
+                    className="mb-4"
+                  >
                     {explainError}
                   </Alert>
                 )}
@@ -481,7 +485,10 @@ export const ReportDetailPage: React.FC = () => {
             <Skeleton className="h-20 w-full" />
           </div>
         ) : termError ? (
-          <Alert tone="error" title={t.common.configMissingTitle}>
+          <Alert
+            tone="error"
+            title={isAiConfigError(termError) ? t.common.configMissingTitle : undefined}
+          >
             {termError}
           </Alert>
         ) : termDetail ? (

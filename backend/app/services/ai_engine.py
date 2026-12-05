@@ -1,6 +1,6 @@
 import json
 import re
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Dict, List, NoReturn, Optional, Protocol
 
 import httpx
 from fastapi import HTTPException, status
@@ -50,6 +50,54 @@ class LLMClient(Protocol):
     def generate_text(self, system_prompt: str, user_prompt: str, json_mode: bool = False) -> str: ...
 
 
+def _normalize_gemini_model(model: str) -> str:
+    """Return bare Gemini model ID without whitespace or leading 'models/' prefix."""
+    cleaned = model.strip()
+    if cleaned.startswith("models/"):
+        cleaned = cleaned[len("models/") :]
+    return cleaned
+
+
+def _raise_gemini_http_error(status_code: int, model_id: str) -> NoReturn:
+    """Translate upstream Gemini HTTP status codes into clear, secret-free errors."""
+    if status_code == 404:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                f"Gemini model '{model_id}' was not found or is unavailable (error 404). "
+                "Please update GEMINI_MODEL to a supported model."
+            ),
+        )
+    if status_code in (401, 403):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                f"Gemini API authentication failed (error {status_code}). "
+                "Please verify your GEMINI_API_KEY and API permissions."
+            ),
+        )
+    if status_code == 429:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Gemini API quota or rate limit exceeded (error 429). "
+                "Please wait a moment and try again, or check your API quota."
+            ),
+        )
+    if 500 <= status_code < 600:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                f"Gemini AI provider returned a temporary server error ({status_code}). "
+                "Please try again shortly."
+            ),
+        )
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"Gemini API request failed (error {status_code}).",
+    )
+
+
 class ConfiguredLLMClient:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -69,10 +117,15 @@ class ConfiguredLLMClient:
         return self._call_openai_compatible(system_prompt, user_prompt, json_mode)
 
     def _call_gemini(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.settings.gemini_model}:generateContent?key={self.settings.gemini_api_key}"
-        )
+        model_id = _normalize_gemini_model(self.settings.gemini_model)
+        if not model_id:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="GEMINI_MODEL is not configured on the server.",
+            )
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+        headers = {"x-goog-api-key": self.settings.gemini_api_key.strip()}
         gen_cfg: Dict[str, Any] = {"temperature": 0.2}
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
@@ -83,14 +136,22 @@ class ConfiguredLLMClient:
             "generationConfig": gen_cfg,
         }
 
-        with httpx.Client(timeout=45.0) as client:
-            resp = client.post(url, json=payload)
-
-        if resp.status_code != 200:
+        try:
+            with httpx.Client(timeout=45.0) as client:
+                resp = client.post(url, headers=headers, json=payload)
+        except httpx.TimeoutException:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Gemini AI request timed out. Please try again.",
+            )
+        except httpx.RequestError:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Gemini API returned error {resp.status_code}. Please verify your API key and quota.",
+                detail="Unable to reach the Gemini AI provider. Please try again shortly.",
             )
+
+        if resp.status_code != 200:
+            _raise_gemini_http_error(resp.status_code, model_id)
 
         data = resp.json()
         candidates = data.get("candidates") or []
@@ -100,7 +161,13 @@ class ConfiguredLLMClient:
                 detail="AI provider returned an empty response.",
             )
         parts = candidates[0].get("content", {}).get("parts", [])
-        return "".join(p.get("text", "") for p in parts).strip()
+        text = "".join(p.get("text", "") for p in parts).strip()
+        if not text:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="AI provider returned an empty response.",
+            )
+        return text
 
     def _call_openai_compatible(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
         url = f"{self.settings.openai_base_url.rstrip('/')}/chat/completions"

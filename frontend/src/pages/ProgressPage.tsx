@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '../context/LanguageContext';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, isAiConfigError } from '../services/apiClient';
 import type { ComparisonResult, MedicalReportSummary } from '../types/api';
 import { AppShell } from '../components/layout/AppShell';
 import { Alert, Badge, Button, Card, EmptyState, Skeleton } from '../components/ui/Primitives';
@@ -172,7 +172,10 @@ export const ProgressPage: React.FC = () => {
         {result && (
           <div className="space-y-6">
             {result.ai_error && (
-              <Alert tone="warning" title={t.common.configMissingTitle}>
+              <Alert
+                tone="warning"
+                title={isAiConfigError(result.ai_error) ? t.common.configMissingTitle : undefined}
+              >
                 {result.ai_error}
               </Alert>
             )}
