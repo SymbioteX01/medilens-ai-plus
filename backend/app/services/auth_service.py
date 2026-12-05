@@ -15,7 +15,7 @@ from app.core.security import (
     validate_password_strength,
     verify_password,
 )
-from app.db.models import LanguagePreference, Profile
+from app.db.models import LanguagePreference, Profile, parse_uuid
 from app.schemas.auth import (
     AuthSessionResponse,
     ForgotPasswordRequest,
@@ -30,7 +30,7 @@ from app.schemas.auth import (
 
 def _profile_to_response(profile: Profile) -> UserProfileResponse:
     return UserProfileResponse(
-        id=profile.id,
+        id=str(profile.id),
         email=profile.email,
         full_name=profile.full_name,
         preferred_language=profile.preferred_language,
@@ -45,17 +45,18 @@ def _normalize_lang(lang: str) -> str:
 
 def _upsert_profile(
     db: Session,
-    user_id: str,
+    user_id: str | uuid.UUID,
     email: str,
     full_name: str,
     preferred_language: str = "en",
     password_hash: Optional[str] = None,
 ) -> Profile:
+    uid = parse_uuid(user_id, "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
     lang = _normalize_lang(preferred_language)
-    profile = db.query(Profile).filter(Profile.id == user_id).first()
+    profile = db.query(Profile).filter(Profile.id == uid).first()
     if not profile:
         profile = Profile(
-            id=user_id,
+            id=uid,
             email=email.lower(),
             full_name=full_name.strip(),
             password_hash=password_hash,
@@ -64,7 +65,7 @@ def _upsert_profile(
         )
         db.add(profile)
         db.flush()
-        db.add(LanguagePreference(user_id=user_id, preferred_language=lang))
+        db.add(LanguagePreference(user_id=uid, preferred_language=lang))
     else:
         profile.email = email.lower()
         if full_name:
@@ -148,10 +149,10 @@ def register_user(db: Session, payload: RegisterRequest, settings: Settings) -> 
             detail="An account with this email already exists.",
         )
 
-    user_id = str(uuid.uuid4())
+    user_id = uuid.uuid4()
     pw_hash = hash_password(payload.password)
     profile = _upsert_profile(db, user_id, email, payload.full_name, lang, password_hash=pw_hash)
-    token = create_local_jwt(profile.id, profile.email, settings, purpose="access")
+    token = create_local_jwt(str(profile.id), profile.email, settings, purpose="access")
     return AuthSessionResponse(access_token=token, user=_profile_to_response(profile))
 
 
@@ -208,7 +209,7 @@ def login_user(db: Session, payload: LoginRequest, settings: Settings) -> AuthSe
             detail="Invalid email or password.",
         )
 
-    token = create_local_jwt(profile.id, profile.email, settings, purpose="access")
+    token = create_local_jwt(str(profile.id), profile.email, settings, purpose="access")
     return AuthSessionResponse(access_token=token, user=_profile_to_response(profile))
 
 
@@ -243,7 +244,7 @@ def request_password_reset(
         return MessageResponse(message=generic_msg)
 
     reset_token = create_local_jwt(
-        profile.id,
+        str(profile.id),
         profile.email,
         settings,
         purpose="password_reset",
@@ -284,7 +285,8 @@ def reset_password_with_token(
         return MessageResponse(message="Password updated successfully.")
 
     decoded = decode_local_jwt(payload.token, settings, expected_purpose="password_reset")
-    profile = db.query(Profile).filter(Profile.id == decoded["sub"]).first()
+    uid = parse_uuid(decoded.get("sub"), "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
+    profile = db.query(Profile).filter(Profile.id == uid).first()
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
     profile.password_hash = hash_password(payload.new_password)
@@ -295,24 +297,26 @@ def reset_password_with_token(
 def resolve_user_from_token(db: Session, token: str, settings: Settings) -> Profile:
     if settings.auth_provider == "supabase":
         claims = decode_supabase_jwt(token, settings)
-        user_id = claims.get("sub")
+        raw_sub = claims.get("sub")
         email = (claims.get("email") or "").lower()
-        if not user_id:
+        if not raw_sub:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.")
-        profile = db.query(Profile).filter(Profile.id == user_id).first()
+        uid = parse_uuid(raw_sub, "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
+        profile = db.query(Profile).filter(Profile.id == uid).first()
         if not profile:
             meta = claims.get("user_metadata") or {}
             profile = _upsert_profile(
                 db,
-                user_id,
-                email or f"{user_id}@medilens.local",
+                uid,
+                email or f"{uid}@medilens.local",
                 meta.get("full_name") or (email.split("@")[0] if email else "Member"),
                 meta.get("preferred_language") or "en",
             )
         return profile
 
     claims = decode_local_jwt(token, settings, expected_purpose="access")
-    profile = db.query(Profile).filter(Profile.id == claims.get("sub")).first()
+    uid = parse_uuid(claims.get("sub"), "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
+    profile = db.query(Profile).filter(Profile.id == uid).first()
     if not profile:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found.")
     return profile
@@ -342,14 +346,20 @@ def refresh_user_session(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session expired. Please sign in again.",
             )
-        user_obj = data.get("user", {})
-        user_id = user_obj.get("id")
+        user_obj = data.get("user") or {}
+        raw_uid = user_obj.get("id")
+        if not raw_uid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session refresh did not return a valid user ID.",
+            )
+        uid = parse_uuid(raw_uid, "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
         email = (user_obj.get("email") or "").lower()
         meta = user_obj.get("user_metadata") or {}
         profile = _upsert_profile(
             db,
-            user_id,
-            email or f"{user_id}@medilens.local",
+            uid,
+            email or f"{uid}@medilens.local",
             meta.get("full_name") or (email.split("@")[0] if email else "Member"),
             meta.get("preferred_language") or "en",
         )
@@ -360,10 +370,11 @@ def refresh_user_session(
         )
 
     claims = decode_local_jwt(payload.refresh_token, settings, expected_purpose="access")
-    profile = db.query(Profile).filter(Profile.id == claims.get("sub")).first()
+    uid = parse_uuid(claims.get("sub"), "user_id", status_code=status.HTTP_401_UNAUTHORIZED)
+    profile = db.query(Profile).filter(Profile.id == uid).first()
     if not profile:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found.")
-    token = create_local_jwt(profile.id, profile.email, settings, purpose="access")
+    token = create_local_jwt(str(profile.id), profile.email, settings, purpose="access")
     return AuthSessionResponse(access_token=token, refresh_token=token, user=_profile_to_response(profile))
 
 
@@ -386,7 +397,7 @@ def logout_supabase_session(access_token: Optional[str], settings: Settings) -> 
             pass
 
 
-def delete_supabase_auth_user(user_id: str, settings: Settings) -> None:
+def delete_supabase_auth_user(user_id: str | uuid.UUID, settings: Settings) -> None:
     secret_key = settings.effective_supabase_secret_key
     if settings.auth_provider == "supabase" and secret_key and settings.supabase_url:
         with httpx.Client(timeout=20.0) as client:

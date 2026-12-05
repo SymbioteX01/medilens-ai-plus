@@ -8,7 +8,7 @@ from app.api.deps import get_current_user, get_llm_client, get_storage
 from app.core.config import SUPPORTED_LANGUAGES, Settings, get_settings
 from app.core.rate_limit import rate_limiter
 from app.db.base import get_db
-from app.db.models import ExtractedMeasurement, Profile, Report, ReportExplanation
+from app.db.models import ExtractedMeasurement, Profile, Report, ReportExplanation, parse_uuid
 from app.db.storage import StorageBackend
 from app.schemas.auth import MessageResponse
 from app.schemas.report import (
@@ -41,10 +41,11 @@ from app.services.pdf_export import generate_explanation_pdf
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 
-def _get_owned_report(db: Session, report_id: str, user_id: str) -> Report:
+def _get_owned_report(db: Session, report_id: str | uuid.UUID, user_id: uuid.UUID) -> Report:
+    rid = parse_uuid(report_id, "report_id")
     report = (
         db.query(Report)
-        .filter(Report.id == report_id, Report.user_id == user_id)
+        .filter(Report.id == rid, Report.user_id == user_id)
         .first()
     )
     if not report:
@@ -57,7 +58,7 @@ def _get_owned_report(db: Session, report_id: str, user_id: str) -> Report:
 
 def _measurement_to_response(m: ExtractedMeasurement) -> ExtractedMeasurementResponse:
     return ExtractedMeasurementResponse(
-        id=m.id,
+        id=str(m.id),
         test_name=m.test_name,
         canonical_name=m.canonical_name,
         measured_value_raw=m.measured_value_raw,
@@ -75,8 +76,8 @@ def _measurement_to_response(m: ExtractedMeasurement) -> ExtractedMeasurementRes
 
 def _explanation_to_response(exp: ReportExplanation) -> ReportExplanationResponse:
     return ReportExplanationResponse(
-        id=exp.id,
-        report_id=exp.report_id,
+        id=str(exp.id),
+        report_id=str(exp.report_id),
         language=exp.language,
         summary=exp.summary,
         key_takeaways=exp.key_takeaways,
@@ -106,7 +107,7 @@ def list_reports(
         has_exp = db.query(ReportExplanation).filter(ReportExplanation.report_id == r.id).count() > 0
         results.append(
             MedicalReportSummary(
-                id=r.id,
+                id=str(r.id),
                 title=r.title,
                 file_name=r.file_name,
                 file_type=r.file_type,
@@ -160,7 +161,7 @@ async def upload_report(
         extraction_out.warnings,
     )
 
-    report_id = str(uuid.uuid4())
+    report_id = uuid.uuid4()
     storage_path = f"{current_user.id}/{report_id}.{ext}"
     storage.upload_bytes(storage_path, content, mime_type)
 
@@ -212,7 +213,7 @@ async def upload_report(
         db.refresh(m_row)
 
     return MedicalReportDetail(
-        id=report.id,
+        id=str(report.id),
         title=report.title,
         file_name=report.file_name,
         file_type=report.file_type,
@@ -244,7 +245,7 @@ def compare_reports(
             detail="Unsupported language code.",
         )
 
-    unique_ids = list(dict.fromkeys(payload.report_ids))
+    unique_ids = [parse_uuid(rid, "report_id") for rid in dict.fromkeys(payload.report_ids)]
     reports = (
         db.query(Report)
         .filter(Report.id.in_(unique_ids), Report.user_id == current_user.id)
@@ -258,7 +259,7 @@ def compare_reports(
 
     measurements_by_report: Dict[str, List[ExtractedMeasurement]] = {}
     for rep in reports:
-        measurements_by_report[rep.id] = (
+        measurements_by_report[str(rep.id)] = (
             db.query(ExtractedMeasurement)
             .filter(ExtractedMeasurement.report_id == rep.id)
             .all()
@@ -321,7 +322,7 @@ def get_report(
         )
 
     return MedicalReportDetail(
-        id=report.id,
+        id=str(report.id),
         title=report.title,
         file_name=report.file_name,
         file_type=report.file_type,
@@ -429,10 +430,11 @@ def explain_term(
 
     measurement: Optional[ExtractedMeasurement] = None
     if payload.measurement_id:
+        mid = parse_uuid(payload.measurement_id, "measurement_id")
         measurement = (
             db.query(ExtractedMeasurement)
             .filter(
-                ExtractedMeasurement.id == payload.measurement_id,
+                ExtractedMeasurement.id == mid,
                 ExtractedMeasurement.report_id == report.id,
             )
             .first()

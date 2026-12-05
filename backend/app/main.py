@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import auth, chat, health, profile, reports
 from app.core.config import get_settings
@@ -23,6 +24,21 @@ def create_app() -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, _exc: Exception) -> JSONResponse:
+        # ServerErrorMiddleware wraps CORSMiddleware in Starlette, so mirror exact allowlisted origin on 500s
+        headers = {}
+        origin = request.headers.get("origin")
+        if origin and origin.rstrip("/") in settings.cors_origin_list:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Access-Control-Allow-Credentials"] = "true"
+            headers["Vary"] = "Origin"
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "An unexpected internal server error occurred."},
+            headers=headers,
+        )
 
     app.add_middleware(
         CORSMiddleware,

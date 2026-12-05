@@ -31,7 +31,7 @@ def build_report_comparison(
 
     for rep in ordered_reports:
         rep_date = rep.report_date or rep.created_at.strftime("%Y-%m-%d")
-        for m in measurements_by_report.get(rep.id, []):
+        for m in measurements_by_report.get(str(rep.id), []):
             if m.measured_value_num is None:
                 continue
             unit_key = _normalize_unit_key(m.unit)
@@ -43,7 +43,7 @@ def build_report_comparison(
             display_names[key] = m.test_name
             grouped[key].append(
                 ComparisonSeriesPoint(
-                    report_id=rep.id,
+                    report_id=str(rep.id),
                     report_title=rep.title,
                     report_date=rep_date,
                     measured_value_num=m.measured_value_num,

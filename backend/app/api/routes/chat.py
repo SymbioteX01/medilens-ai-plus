@@ -7,7 +7,7 @@ from app.api.deps import get_current_user, get_llm_client
 from app.core.config import SUPPORTED_LANGUAGES, Settings, get_settings
 from app.core.rate_limit import rate_limiter
 from app.db.base import get_db
-from app.db.models import Conversation, ExtractedMeasurement, Message, Profile, Report, utcnow
+from app.db.models import Conversation, ExtractedMeasurement, Message, Profile, Report, parse_uuid, utcnow
 from app.schemas.auth import MessageResponse
 from app.schemas.chat import (
     ChatMessageItem,
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 def _msg_to_item(msg: Message) -> ChatMessageItem:
     return ChatMessageItem(
-        id=msg.id,
+        id=str(msg.id),
         role=msg.role,
         content=msg.content,
         language=msg.language,
@@ -54,9 +54,9 @@ def list_conversations(
         msg_count = db.query(Message).filter(Message.conversation_id == c.id).count()
         out.append(
             ConversationSummary(
-                id=c.id,
+                id=str(c.id),
                 title=c.title,
-                report_id=c.report_id,
+                report_id=str(c.report_id) if c.report_id else None,
                 report_title=rep_title,
                 language=c.language,
                 updated_at=c.updated_at.isoformat(),
@@ -72,9 +72,10 @@ def get_conversation(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    cid = parse_uuid(conversation_id, "conversation_id")
     conv = (
         db.query(Conversation)
-        .filter(Conversation.id == conversation_id, Conversation.user_id == current_user.id)
+        .filter(Conversation.id == cid, Conversation.user_id == current_user.id)
         .first()
     )
     if not conv:
@@ -95,9 +96,9 @@ def get_conversation(
         .all()
     )
     return ConversationDetail(
-        id=conv.id,
+        id=str(conv.id),
         title=conv.title,
-        report_id=conv.report_id,
+        report_id=str(conv.report_id) if conv.report_id else None,
         report_title=rep_title,
         language=conv.language,
         updated_at=conv.updated_at.isoformat(),
@@ -124,10 +125,11 @@ def send_chat_message(
 
     conv: Optional[Conversation] = None
     if payload.conversation_id:
+        cid = parse_uuid(payload.conversation_id, "conversation_id")
         conv = (
             db.query(Conversation)
             .filter(
-                Conversation.id == payload.conversation_id,
+                Conversation.id == cid,
                 Conversation.user_id == current_user.id,
             )
             .first()
@@ -138,7 +140,8 @@ def send_chat_message(
                 detail="Conversation not found.",
             )
 
-    report_id = payload.report_id or (conv.report_id if conv else None)
+    requested_report_id = parse_uuid(payload.report_id, "report_id") if payload.report_id else None
+    report_id = requested_report_id or (conv.report_id if conv else None)
     report: Optional[Report] = None
     measurements: List[ExtractedMeasurement] = []
     if report_id:
@@ -169,8 +172,8 @@ def send_chat_message(
         db.add(conv)
         db.flush()
     else:
-        if payload.report_id and conv.report_id != payload.report_id:
-            conv.report_id = payload.report_id
+        if requested_report_id and conv.report_id != requested_report_id:
+            conv.report_id = requested_report_id
         conv.language = payload.language
         conv.updated_at = utcnow()
 
@@ -218,7 +221,7 @@ def send_chat_message(
     db.refresh(assistant_msg)
 
     return ChatTurnResponse(
-        conversation_id=conv.id,
+        conversation_id=str(conv.id),
         user_message=_msg_to_item(user_msg),
         assistant_message=_msg_to_item(assistant_msg),
     )
@@ -230,9 +233,10 @@ def delete_conversation(
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    cid = parse_uuid(conversation_id, "conversation_id")
     conv = (
         db.query(Conversation)
-        .filter(Conversation.id == conversation_id, Conversation.user_id == current_user.id)
+        .filter(Conversation.id == cid, Conversation.user_id == current_user.id)
         .first()
     )
     if not conv:

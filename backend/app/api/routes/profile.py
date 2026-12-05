@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/profile", tags=["profile"])
 
 def _to_response(user: Profile) -> UserProfileResponse:
     return UserProfileResponse(
-        id=user.id,
+        id=str(user.id),
         email=user.email,
         full_name=user.full_name,
         preferred_language=user.preferred_language,
