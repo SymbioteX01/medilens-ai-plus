@@ -74,6 +74,13 @@ describe('Scanned & Photographed Medical Report Frontend Workflow', () => {
     const submitBtn = screen.getByRole('button', { name: /Analyze Report Safely/i });
     fireEvent.click(submitBtn);
     expect(await screen.findByText(/File content does not match a valid JPEG image/i)).toBeInTheDocument();
+
+    // Mobile-downloaded scanned PDF with spaces and parentheses in filename (e.g. 53908 (2).pdf)
+    const mobilePdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], '53908 (2).pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(fileInput, { target: { files: [mobilePdf] } });
+    expect(await screen.findByText('53908 (2).pdf')).toBeInTheDocument();
   });
 
   it('displays detected document type, gastroscopy sections, uncertain OCR highlight, inline correction, and separated explanation', async () => {

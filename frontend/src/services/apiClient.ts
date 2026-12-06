@@ -136,12 +136,12 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
+  const isUpload = options.body instanceof FormData;
   const isLongOp =
-    options.body instanceof FormData ||
     path.includes('/explain') ||
     path.includes('/chat/') ||
     path.includes('/compare');
-  const timeoutMs = isLongOp ? 65000 : 30000;
+  const timeoutMs = isUpload ? 150000 : isLongOp ? 65000 : 30000;
 
   const response = await fetchWithTimeout(
     buildApiUrl(path),

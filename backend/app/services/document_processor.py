@@ -1,7 +1,11 @@
+import gc
 import io
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 import fitz  # PyMuPDF
 from fastapi import HTTPException, status
@@ -39,7 +43,16 @@ def _get_ocr_engine():
     if _ocr_engine is None:
         from rapidocr_onnxruntime import RapidOCR
 
-        _ocr_engine = RapidOCR()
+        # Bound ONNX threads and detector input dimensions so OCR fits safely within
+        # memory-constrained containers (e.g., 512 MB RAM) without OOM kills.
+        _ocr_engine = RapidOCR(
+            intra_op_num_threads=1,
+            inter_op_num_threads=1,
+            det_limit_type="max",
+            det_limit_side_len=1088,
+            max_side_len=1440,
+            rec_batch_num=1,
+        )
     return _ocr_engine
 
 
@@ -284,14 +297,15 @@ def _run_ocr_on_image_bytes(
         res_prep, page_number=page_number, source_type=effective_source
     )
 
-    # Guardrail: if no geometric orientation/perspective/major-skew change was needed,
-    # compare against EXIF-upright unenhanced image and keep whichever produced stronger OCR.
+    # Guardrail: if no geometric orientation/perspective/major-skew change was needed AND
+    # the preprocessed pass yielded low confidence or sparse text, compare against the
+    # EXIF-upright unenhanced image and keep whichever produced stronger OCR.
     needs_geometric = (
         prep.rotation_degrees != 0
         or prep.perspective_corrected
         or abs(prep.deskew_angle) >= 1.5
     )
-    if not needs_geometric:
+    if not needs_geometric and (conf_prep < 0.78 or len(txt_prep.strip()) < 40):
         res_raw, _ = engine(prep.exif_upright_png_bytes)
         txt_raw, conf_raw, lines_raw = _group_ocr_boxes_into_lines(
             res_raw, page_number=page_number, source_type=effective_source
@@ -329,14 +343,17 @@ def _page_has_extractable_text(page: fitz.Page, text: str) -> bool:
 
 
 def _render_pdf_page_high_res(page: fitz.Page) -> bytes:
-    """Render a PDF page at high resolution (targeting ~280-300 DPI, bounded safely)."""
+    """Render a PDF page at OCR-optimal resolution (~180 DPI, bounded to 1440 px max edge)."""
     rect = page.rect
     max_pt = max(rect.width, rect.height, 1.0)
-    # Default 300 DPI = 300/72 = 4.166x, capped so longest edge <= 2800 px
-    scale = min(300.0 / 72.0, 2800.0 / max_pt)
-    scale = max(scale, 2.0)
+    # 180 DPI = 180/72 = 2.5x, capped so longest edge <= 1440 px for 512 MB RAM safety
+    scale = min(180.0 / 72.0, 1440.0 / max_pt)
+    scale = max(scale, 1.4)
     pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-    return pix.tobytes("png")
+    try:
+        return pix.tobytes("png")
+    finally:
+        del pix
 
 
 def _pdf_page_has_photo_hint(page: fitz.Page) -> bool:
@@ -425,13 +442,14 @@ def extract_document_text(ext: str, mime_type: str, content: bytes) -> DocumentE
                         )
                     )
                 else:
-                    # Scanned or photographed page embedded in PDF -> high-res render + preprocessing + OCR
+                    # Scanned or photographed page embedded in PDF -> bounded render + preprocessing + OCR
                     png_bytes = _render_pdf_page_high_res(page)
                     photo_hint = _pdf_page_has_photo_hint(page)
                     hint_type = "photographed_pdf" if photo_hint else "scanned_pdf"
                     txt, conf, page_lines, prep = _run_ocr_on_image_bytes(
                         png_bytes, page_number=page_num, source_type_hint=hint_type
                     )
+                    del png_bytes
                     effective_type = (
                         "photographed_pdf"
                         if (photo_hint or prep.photographed_appearance)
@@ -470,6 +488,8 @@ def extract_document_text(ext: str, mime_type: str, content: bytes) -> DocumentE
                             warnings=page_warnings,
                         )
                     )
+                    del prep
+                    gc.collect()
 
             unique_types = set(page_source_types)
             if unique_types == {"digital_pdf"}:

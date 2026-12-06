@@ -1,7 +1,9 @@
+import logging
 import uuid
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_llm_client, get_storage
@@ -47,6 +49,7 @@ from app.services.medical_extractor import (
 from app.services.pdf_export import generate_explanation_pdf
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
+logger = logging.getLogger(__name__)
 
 
 def _get_owned_report(db: Session, report_id: str | uuid.UUID, user_id: uuid.UUID) -> Report:
@@ -215,7 +218,17 @@ async def upload_report(
     )
     safe_filename = (filename if "." in filename else f"{filename or 'report'}.{ext}")[:255]
 
-    extraction_out = extract_document_text(ext, mime_type, content)
+    try:
+        extraction_out = await run_in_threadpool(extract_document_text, ext, mime_type, content)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("OCR/text extraction failed for %s (%s)", safe_filename, mime_type)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Could not complete OCR processing for this scanned document. Please try a clearer image or fewer pages.",
+        ) from exc
+
     if extraction_out.extracted_text.strip():
         duplicate = (
             db.query(Report)

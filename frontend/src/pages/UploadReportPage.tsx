@@ -81,7 +81,7 @@ function getActionableUploadError(err: unknown, fallback: string): string {
     return err.message || fallback;
   }
   if (err instanceof TypeError || (err instanceof Error && /fetch|network/i.test(err.message))) {
-    return 'Network error: Unable to reach the MediLens server. Please check your internet connection and retry.';
+    return 'Network error: Unable to reach the MediLens server or the OCR upload connection was interrupted. Please check your internet connection or try a clearer/smaller scan and retry.';
   }
   return fallback;
 }

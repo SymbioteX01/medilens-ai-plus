@@ -158,6 +158,59 @@ def test_scanned_pdf_ocr_and_photographed_pdf_detection(test_env):
     assert {"oesophagus_findings", "stomach_findings", "duodenum_findings", "impression"} <= sec_keys
 
 
+    # 3. Mobile-downloaded scanned PDF with spaces/parentheses in filename and zero selectable text
+    mobile_scan_img = _make_gastroscopy_report_image(
+        lines=[
+            "DIAGNOSTIC LABORATORY",
+            "Report Date: 2026-12-01",
+            "Hemoglobin    10.8    g/dL    12.0 - 15.5",
+            "Fasting Blood Sugar    98    mg/dL    70 - 100",
+        ],
+        fmt="JPEG",
+    )
+    mobile_scan_pdf = _image_bytes_to_pdf(mobile_scan_img)
+    r_mobile_pdf = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("53908 (2).pdf", mobile_scan_pdf, "application/pdf")},
+    )
+    assert r_mobile_pdf.status_code == 200, r_mobile_pdf.text
+    m_data = r_mobile_pdf.json()
+    assert m_data["file_name"] == "53908 (2).pdf"
+    assert m_data["file_type"] == "pdf"
+    assert m_data["document_type"] in ("scanned_pdf", "photographed_pdf")
+    assert any(m["canonical_name"] == "hemoglobin" for m in m_data["measurements"])
+    assert m_data["extraction_confidence"] > 0.5
+
+    # 4. Multi-page scanned-only PDF (zero selectable text across all pages)
+    multi_scan = fitz.open()
+    for pg_idx, pg_lines in enumerate(
+        [
+            ["UPPER GI ENDOSCOPY REPORT", "Oesophagus: Normal mucosa."],
+            ["Stomach: Mild antral erythema noted.", "Duodenum: D1 normal."],
+            ["Impression: Mild antral gastritis."],
+        ],
+        start=1,
+    ):
+        pg_img = _make_gastroscopy_report_image(lines=pg_lines, fmt="PNG")
+        pg = multi_scan.new_page(width=700, height=450)
+        pg.insert_image(pg.rect, stream=pg_img)
+    r_multi_scan = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("scanned_3page.pdf", multi_scan.tobytes(), "application/pdf")},
+    )
+    assert r_multi_scan.status_code == 200, r_multi_scan.text
+    ms_data = r_multi_scan.json()
+    assert ms_data["document_type"] == "scanned_pdf"
+    assert ms_data["page_count"] == 3
+    assert ms_data["report_category"] == "upper_gi_endoscopy"
+    ms_keys = {s["section_key"]: s for s in ms_data["structured_sections"]}
+    assert ms_keys["oesophagus_findings"]["page_number"] == 1
+    assert ms_keys["stomach_findings"]["page_number"] == 2
+    assert ms_keys["impression"]["page_number"] == 3
+
+
 def test_photographed_gastroscopy_image_acceptance_and_ai_explanation(test_env):
     """
     Acceptance criterion: one-page photographed gastroscopy report processed through

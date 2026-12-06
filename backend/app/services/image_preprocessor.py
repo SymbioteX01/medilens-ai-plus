@@ -7,7 +7,8 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-MAX_WORKING_DIMENSION = 2800
+MAX_WORKING_DIMENSION = 1440
+ORIENTATION_DETECT_MAX_DIM = 900
 MIN_READABLE_WIDTH = 900
 BLUR_VARIANCE_LOW_THRESHOLD = 45.0
 
@@ -173,13 +174,25 @@ def _detect_illumination_and_photo_appearance(bgr: np.ndarray, has_camera_exif: 
 def _detect_orientation_with_ocr(bgr: np.ndarray, ocr_engine: Any) -> Tuple[np.ndarray, int]:
     """
     Detect 0 / 90 / 180 / 270 degree orientation using RapidOCR text detection boxes
-    and RapidOCR's text_cls classifier on cropped horizontal text regions.
+    and RapidOCR's text_cls classifier on a downscaled preview, then rotate the full image.
     """
     if ocr_engine is None:
         return bgr, 0
 
+    orig_h, orig_w = bgr.shape[:2]
+    max_dim = max(orig_h, orig_w)
+    if max_dim > ORIENTATION_DETECT_MAX_DIM:
+        scale = ORIENTATION_DETECT_MAX_DIM / float(max_dim)
+        probe = cv2.resize(
+            bgr,
+            (max(1, int(round(orig_w * scale))), max(1, int(round(orig_h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        probe = bgr
+
     try:
-        dt_boxes, _ = ocr_engine(bgr, use_det=True, use_cls=False, use_rec=False)
+        dt_boxes, _ = ocr_engine(probe, use_det=True, use_cls=False, use_rec=False)
     except Exception:
         return bgr, 0
 
@@ -199,20 +212,20 @@ def _detect_orientation_with_ocr(bgr: np.ndarray, ocr_engine: Any) -> Tuple[np.n
             horizontal_count += 1
 
     total_rot = 0
-    working = bgr
+    working_probe = probe
     if vertical_count > horizontal_count and vertical_count >= 2:
-        working = cv2.rotate(working, cv2.ROTATE_90_CLOCKWISE)
+        working_probe = cv2.rotate(working_probe, cv2.ROTATE_90_CLOCKWISE)
         total_rot = 90
         try:
-            dt_boxes, _ = ocr_engine(working, use_det=True, use_cls=False, use_rec=False)
+            dt_boxes, _ = ocr_engine(working_probe, use_det=True, use_cls=False, use_rec=False)
         except Exception:
-            return working, total_rot
+            return cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE), total_rot
         if not dt_boxes:
-            return working, total_rot
+            return cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE), total_rot
 
     # Crop up to 14 horizontal boxes and run RapidOCR's 0-vs-180 classifier
     crops = []
-    h, w = working.shape[:2]
+    h, w = working_probe.shape[:2]
     sorted_boxes = sorted(
         dt_boxes,
         key=lambda b: (max(pt[0] for pt in b) - min(pt[0] for pt in b)),
@@ -225,8 +238,8 @@ def _detect_orientation_with_ocr(bgr: np.ndarray, ocr_engine: Any) -> Tuple[np.n
         y1 = max(0, min(ys) - 2)
         x2 = min(w, max(xs) + 2)
         y2 = min(h, max(ys) + 2)
-        if x2 - x1 >= 24 and y2 - y1 >= 10:
-            crops.append(working[y1:y2, x1:x2])
+        if x2 - x1 >= 20 and y2 - y1 >= 8:
+            crops.append(working_probe[y1:y2, x1:x2])
 
     if crops and hasattr(ocr_engine, "text_cls"):
         try:
@@ -242,12 +255,17 @@ def _detect_orientation_with_ocr(bgr: np.ndarray, ocr_engine: Any) -> Tuple[np.n
                 else:
                     score_0 += c_val
             if cnt_180 > len(cls_res) / 2.0 and score_180 > score_0 * 1.1:
-                working = cv2.rotate(working, cv2.ROTATE_180)
                 total_rot = (total_rot + 180) % 360
         except Exception:
             pass
 
-    return working, total_rot
+    if total_rot == 90:
+        return cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE), 90
+    if total_rot == 180:
+        return cv2.rotate(bgr, cv2.ROTATE_180), 180
+    if total_rot == 270:
+        return cv2.rotate(bgr, cv2.ROTATE_90_COUNTERCLOCKWISE), 270
+    return bgr, 0
 
 
 def _estimate_skew_angle(gray: np.ndarray) -> float:
