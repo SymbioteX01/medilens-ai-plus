@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, chat, health, profile, reports, voice
+from app.api.routes import auth, chat, health, profile, reports, trends, voice
 from app.core.config import get_settings
 from app.db.base import Base, engine
 
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(profile.router)
     app.include_router(reports.router)
+    app.include_router(trends.router)
     app.include_router(chat.router)
     app.include_router(voice.router)
 

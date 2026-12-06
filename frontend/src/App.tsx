@@ -101,6 +101,14 @@ export const App: React.FC = () => {
                 }
               />
               <Route
+                path="/trends"
+                element={
+                  <ProtectedRoute>
+                    <ProgressPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/profile"
                 element={
                   <ProtectedRoute>

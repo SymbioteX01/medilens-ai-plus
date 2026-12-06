@@ -34,3 +34,15 @@ Base URL: `/api`
 - `GET /api/chat/conversations/{conversation_id}` — Get messages in a conversation.
 - `POST /api/chat/message` — Send a question (`message`, `language`, optional `report_id`, optional `conversation_id`). Includes emergency symptom detection.
 - `DELETE /api/chat/conversations/{conversation_id}` — Delete a conversation.
+
+## Health Trend Intelligence (`/api/trends`, Bearer Token Required)
+- `GET /api/trends/timeline` — Chronological timeline of the authenticated user's reports with inferred report types, extracted biomarker counts, available trend comparisons, extraction status, and insufficient-data metadata.
+- `GET /api/trends/biomarkers` — List all observed biomarkers across the user's reports with units seen, observation counts, and compatibility flags.
+- `GET /api/trends/biomarkers/{canonical_name}` — Historical observations for a biomarker, ordered chronologically, preserving original values/units/reference ranges, applying only explicit validated unit conversions when compatible, and surfacing consistent reference bands only when lab limits agree.
+- `POST /api/trends/compare` — Compare two authorized reports (`report_id_a`, `report_id_b`) chronologically, computing absolute and valid percentage differences for unit-compatible biomarkers while marking incompatible units or non-numeric results as unavailable.
+- `POST /api/trends/explain` — Generate a structured, strictly grounded AI educational trend explanation (`language`, optional `canonical_name`, optional `report_ids`), excluding unverified/low-confidence observations from confident trend interpretation and returning an honest insufficient-evidence state when fewer than 2 verified compatible observations exist.
+
+## Conversational Voice Agent (`/api/voice`, Bearer Token Required)
+- `GET /api/voice/capabilities` — Report Gemini Live availability, fallback availability, and supported language metadata.
+- `POST /api/voice/sessions` — Issue a short-lived opaque voice session token scoped to the authenticated user and optional owned report.
+- `WebSocket /api/voice/live?session_token=...` — Bidirectional audio/transcript bridge to Gemini Live (`gemini-3.1-flash-live-preview`).

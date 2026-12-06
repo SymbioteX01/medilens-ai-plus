@@ -53,6 +53,25 @@ class FakeGroundedLLM:
         if "Health Progress Assistant" in system_prompt:
             return "Hemoglobin changed from 10 g/dL to 11.5 g/dL across the selected dates. Please review this trend with your doctor."
 
+        if "Health Trend Intelligence Assistant" in system_prompt:
+            return json.dumps(
+                {
+                    "summary": "This educational summary highlights verified changes across your available lab records without diagnosing.",
+                    "what_changed": [
+                        "Hemoglobin changed numerically from 10 g/dL to 11.5 g/dL across the recorded dates; a numerical shift alone requires clinician context to interpret."
+                    ],
+                    "stable_values": [
+                        "Platelet values remained relatively steady across the verified records."
+                    ],
+                    "discuss_with_doctor": [
+                        "Ask your doctor how these numerical changes relate to your symptoms and lab reference ranges."
+                    ],
+                    "data_limitations": [
+                        "Only verified observations were evaluated; clinical history is not included."
+                    ],
+                }
+            )
+
         # Report explanation JSON
         return json.dumps(
             {

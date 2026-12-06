@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from app.core.config import LANGUAGE_NAMES, Settings
 from app.db.models import ExtractedMeasurement, Report
 from app.schemas.report import ExplainTermResponse, MeasurementNote, MedicalSourceRef
+from app.schemas.trend import TrendExplainResponse
 from app.services.knowledge_base import (
     GENERAL_HEALTH_SOURCE,
     build_knowledge_context_text,
@@ -492,3 +493,160 @@ def generate_comparison_summary(
         f"SEPARATED / NON-COMPARABLE NOTES:\n{non_comparable_notes}"
     )
     return llm.generate_text(system_prompt, user_prompt, json_mode=False)
+
+
+def generate_trend_explanation(
+    scope: str,
+    canonical_name: Optional[str],
+    verified_series: List[Dict[str, Any]],
+    excluded_unverified_notes: List[str],
+    incompatible_notes: List[str],
+    missing_dates_count: int,
+    language: str,
+    llm: LLMClient,
+) -> TrendExplainResponse:
+    """
+    Generate an educational longitudinal explanation strictly grounded in VERIFIED
+    and unit-compatible observations. Never sends unverified observation values
+    for confident interpretation and never calls the LLM when evidence is insufficient.
+    """
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+
+    factual_limitations: List[str] = []
+    if excluded_unverified_notes:
+        factual_limitations.append(
+            f"{len(excluded_unverified_notes)} unverified or low-confidence observation(s) were excluded from confident trend analysis."
+        )
+    if incompatible_notes:
+        factual_limitations.extend(incompatible_notes)
+    if missing_dates_count > 0:
+        factual_limitations.append(
+            f"{missing_dates_count} observation(s) lacked a printed report date and used upload date as fallback."
+        )
+    if any(s.get("reference_ranges_differ") for s in verified_series):
+        factual_limitations.append(
+            "Different reports printed different laboratory reference ranges; lab ranges should not be assumed identical across facilities."
+        )
+
+    terms = [s.get("display_name", "") for s in verified_series if s.get("display_name")]
+    if canonical_name:
+        terms.append(canonical_name)
+    kb_entries = retrieve_knowledge_for_terms(terms)
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+    resolved_sources = sources if sources else [GENERAL_HEALTH_SOURCE]
+
+    included_count = sum(len(s.get("points", [])) for s in verified_series)
+
+    if not verified_series:
+        reason = (
+            "There are fewer than 2 verified, unit-compatible observations available for this trend. "
+            "Unverified or incompatible readings are excluded from confident AI explanations."
+        )
+        if not factual_limitations:
+            factual_limitations.append(reason)
+        return TrendExplainResponse(
+            scope=scope,
+            canonical_name=canonical_name,
+            language=language,
+            evidence_sufficient=False,
+            insufficient_evidence_reason=reason,
+            summary=(
+                "Not enough verified longitudinal records are available yet to explain a reliable trend. "
+                "Upload additional clearly readable reports with dates, units, and printed reference ranges."
+            ),
+            what_changed=[],
+            stable_values=[],
+            discuss_with_doctor=[
+                "Share your original lab printouts with your healthcare professional for accurate comparison."
+            ],
+            data_limitations=factual_limitations,
+            included_observations_count=0,
+            excluded_unverified_count=len(excluded_unverified_notes),
+            excluded_unverified_notes=excluded_unverified_notes,
+            sources=resolved_sources,
+            disclaimer=EDUCATIONAL_DISCLAIMER,
+        )
+
+    series_blocks: List[str] = []
+    for s in verified_series:
+        pts_lines = []
+        for p in s["points"]:
+            date_note = p["report_date"] if p["has_report_date"] else f"{p['report_date']} (upload date fallback)"
+            conv_part = ""
+            if p.get("conversion_applied"):
+                conv_part = f" [converted to {p['normalized_value_num']} {p['normalized_unit']} via {p['conversion_note']}]"
+            ref_part = p.get("reference_range_raw") or "Not printed"
+            pts_lines.append(
+                f"  * Date: {date_note} | Report: {p['report_title']} (ID: {p['report_id']}) | "
+                f"Original Value: {p['original_value_raw']} {p['original_unit']}{conv_part} | "
+                f"Printed Ref Range: {ref_part} | Range Status: {p['abnormality_flag']}"
+            )
+        diff_str = f"Absolute change: {s['abs_diff']} {s['unit']}"
+        if s.get("pct_diff") is not None:
+            diff_str += f" ({s['pct_diff']}%)"
+        elif s.get("pct_note"):
+            diff_str += f" ({s['pct_note']})"
+        series_blocks.append(
+            f"- Biomarker: {s['display_name']} ({s['canonical_name']}) | Unit: {s['unit']} | "
+            f"Direction: {s['direction']} | {diff_str} | "
+            f"Lab Reference Ranges Differ: {s['reference_ranges_differ']}\n" + "\n".join(pts_lines)
+        )
+
+    system_prompt = (
+        "You are MediLens AI+ Health Trend Intelligence Assistant.\n"
+        f"Provide a calm, patient-friendly educational longitudinal explanation in {lang_label} ({language}).\n"
+        "MANDATORY MEDICAL DATA INTEGRITY & SAFETY RULES:\n"
+        "1. Use ONLY the VERIFIED LONGITUDINAL OBSERVATIONS provided below. NEVER invent measurements, dates, units, reference ranges, or clinical history.\n"
+        "2. Preserve exact numbers, units, and dates alongside simple explanations.\n"
+        "3. Explicitly distinguish a numerical increase or decrease from a clinically meaningful improvement or deterioration.\n"
+        "4. NEVER assume different laboratory reference ranges are identical; mention when printed lab ranges differ.\n"
+        "5. NEVER diagnose diseases, prescribe medications, or recommend dosage/treatment changes.\n"
+        "6. Unverified or incompatible observations were ALREADY excluded by the system; do NOT speculate about them.\n"
+        "7. Clearly state that trends are educational and do not replace professional medical interpretation.\n"
+        "8. Return strictly valid JSON with keys:\n"
+        "   - summary (string)\n"
+        "   - what_changed (array of strings)\n"
+        "   - stable_values (array of strings)\n"
+        "   - discuss_with_doctor (array of strings)\n"
+        "   - data_limitations (array of strings)"
+    )
+
+    user_prompt = (
+        f"Target Language: {lang_label} ({language})\n"
+        f"Analysis Scope: {scope}\n\n"
+        f"VERIFIED LONGITUDINAL OBSERVATIONS:\n{chr(10).join(series_blocks)}\n\n"
+        f"SYSTEM LIMITATION NOTES (factual):\n{chr(10).join('- ' + x for x in factual_limitations) or 'None'}\n\n"
+        f"TRUSTED MEDICAL KNOWLEDGE REFERENCES:\n{kb_context}\n\n"
+        "Generate a structured JSON educational trend explanation."
+    )
+
+    raw = llm.generate_text(system_prompt, user_prompt, json_mode=True)
+    parsed = _parse_json_response(raw)
+
+    ai_limitations = [str(x) for x in (parsed.get("data_limitations") or []) if str(x).strip()]
+    merged_limitations = list(dict.fromkeys(ai_limitations + factual_limitations))
+    if not merged_limitations:
+        merged_limitations = [
+            "Lab trends must be interpreted by a qualified clinician alongside symptoms, medications, and laboratory methods."
+        ]
+
+    return TrendExplainResponse(
+        scope=scope,
+        canonical_name=canonical_name,
+        language=language,
+        evidence_sufficient=True,
+        insufficient_evidence_reason=None,
+        summary=str(parsed.get("summary", "")).strip()
+        or "Educational summary of your verified longitudinal lab observations.",
+        what_changed=[str(x) for x in (parsed.get("what_changed") or []) if str(x).strip()],
+        stable_values=[str(x) for x in (parsed.get("stable_values") or []) if str(x).strip()],
+        discuss_with_doctor=[
+            str(x) for x in (parsed.get("discuss_with_doctor") or []) if str(x).strip()
+        ],
+        data_limitations=merged_limitations,
+        included_observations_count=included_count,
+        excluded_unverified_count=len(excluded_unverified_notes),
+        excluded_unverified_notes=excluded_unverified_notes,
+        sources=resolved_sources,
+        disclaimer=EDUCATIONAL_DISCLAIMER,
+    )

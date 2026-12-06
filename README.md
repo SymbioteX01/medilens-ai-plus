@@ -77,6 +77,7 @@ Diagnostic lab reports are written in dense clinical shorthand and almost exclus
 | **13 Indian Languages + True Urdu RTL** (UI & AI output) | Production | Live | Included |
 | **Multilingual Text Assistant** (Report-grounded Q&A + emergency triage) | Production | Live | Included |
 | **Health Progress Comparisons** (Unit-safe multi-report Recharts trends) | Production | Live | Included |
+| **Health Trend Intelligence** (Timeline, Biomarker Explorer, 2-Report Comparison, Verified-Only AI Trend Notes) | Repository Ready | Pending Deploy | Included |
 | **PDF Summary Export** (Downloadable ReportLab report summary) | Production | Live | Included |
 | **Gemini Live Voice Agent** (`gemini-3.1-flash-live-preview` bidirectional PCM WS) | Repository Ready | Pending Deploy | Included |
 | **Voice Fallback Pipeline** (`SpeechRecognition` → `/api/chat/message` → `speechSynthesis`) | Repository Ready | Pending Deploy | Included |
@@ -325,6 +326,7 @@ npm test
 - **Auth:** `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`
 - **Profile & Language:** `GET /api/profile/me`, `PATCH /api/profile/me`, `PATCH /api/profile/language`, `DELETE /api/profile/me`
 - **Reports:** `GET /api/reports`, `POST /api/reports/upload`, `GET /api/reports/{id}`, `GET /api/reports/{id}/file`, `POST /api/reports/{id}/explain`, `POST /api/reports/{id}/explain-term`, `GET /api/reports/{id}/export-pdf`, `POST /api/reports/compare`, `DELETE /api/reports/{id}`
+- **Health Trend Intelligence (Repository `main`):** `GET /api/trends/timeline`, `GET /api/trends/biomarkers`, `GET /api/trends/biomarkers/{canonical_name}`, `POST /api/trends/compare`, `POST /api/trends/explain`
 - **Chat:** `GET /api/chat/conversations`, `GET /api/chat/conversations/{id}`, `POST /api/chat/message`, `DELETE /api/chat/conversations/{id}`
 - **Voice Agent (Repository `main`):** `GET /api/voice/capabilities`, `POST /api/voice/sessions`, `WebSocket /api/voice/live`
 
@@ -359,6 +361,7 @@ npm test
 ### Completed on `main` (Pending Production Deployment)
 - [x] Gemini model upgrade to `gemini-3.5-flash-lite` + differentiated `404`/`401`/`403`/`429`/`5xx` error handling
 - [x] Conversational Voice Agent (`gemini-3.1-flash-live-preview` bidirectional streaming + `SpeechRecognition`/`speechSynthesis` fallback)
+- [x] Health Trend Intelligence (chronological report timeline, interactive Biomarker Trend Explorer with explicit unit conversion rules, two-report comparison with difference/% math, and verified-only grounded AI trend explanations)
 
 ### Planned Future Improvements
 - [ ] Deploy Voice Agent backend + frontend updates to Render and Vercel (`GEMINI_MODEL` & `GEMINI_LIVE_MODEL`)

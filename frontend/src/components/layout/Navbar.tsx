@@ -98,7 +98,7 @@ export const Navbar: React.FC = () => {
               <Link
                 to="/progress"
                 className={`text-sm font-semibold transition-colors ${
-                  location.pathname === '/progress'
+                  location.pathname === '/progress' || location.pathname === '/trends'
                     ? 'text-teal-deep'
                     : 'text-ink-secondary hover:text-teal-deep'
                 }`}
