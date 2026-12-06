@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -22,8 +22,25 @@ class ExtractedMeasurementResponse(BaseModel):
     ref_high: Optional[float] = None
     abnormality_flag: str
     report_flag_raw: Optional[str] = None
+    original_text: Optional[str] = None
+    page_number: int = 1
+    verification_status: str = "needs_review"
     confidence: float
     is_uncertain: bool
+
+
+class ExtractedSectionResponse(BaseModel):
+    id: str
+    section_key: str
+    section_label: str
+    extracted_value: str
+    original_text: str
+    confidence: float
+    page_number: int = 1
+    verification_status: str = "needs_review"
+    is_uncertain: bool = False
+    uncertainty_reason: Optional[str] = None
+    clinical_terms: List[str] = Field(default_factory=list)
 
 
 class MeasurementNote(BaseModel):
@@ -33,6 +50,20 @@ class MeasurementNote(BaseModel):
     uncertainty_note: Optional[str] = None
 
 
+class SectionNote(BaseModel):
+    section_label: str
+    documented_finding: str
+    plain_explanation: str
+    terminology_explained: Optional[str] = None
+    uncertainty_note: Optional[str] = None
+
+
+class TerminologyGlossaryItem(BaseModel):
+    term: str
+    simple_meaning: str
+    context_in_report: Optional[str] = None
+
+
 class ReportExplanationResponse(BaseModel):
     id: str
     report_id: str
@@ -40,6 +71,8 @@ class ReportExplanationResponse(BaseModel):
     summary: str
     key_takeaways: List[str]
     measurement_notes: List[MeasurementNote]
+    section_notes: List[SectionNote] = Field(default_factory=list)
+    terminology_glossary: List[TerminologyGlossaryItem] = Field(default_factory=list)
     questions_for_doctor: List[str]
     limitations_and_uncertainty: str
     disclaimer: str
@@ -52,10 +85,15 @@ class MedicalReportSummary(BaseModel):
     title: str
     file_name: str
     file_type: str
+    document_type: str = "unknown"
+    report_category: str = "other_clinical"
+    report_category_label: Optional[str] = None
+    page_count: int = 1
     report_date: Optional[str] = None
     extraction_confidence: float
     extraction_status: str
     measurements_count: int
+    sections_count: int = 0
     has_explanation: bool
     created_at: str
 
@@ -64,8 +102,31 @@ class MedicalReportDetail(MedicalReportSummary):
     patient_label: Optional[str] = None
     raw_extracted_text: str
     uncertainty_reasons: List[str]
+    document_metadata: Dict[str, Any] = Field(default_factory=dict)
+    structured_sections: List[ExtractedSectionResponse] = Field(default_factory=list)
     measurements: List[ExtractedMeasurementResponse]
     explanation: Optional[ReportExplanationResponse] = None
+
+
+class SectionFieldUpdate(BaseModel):
+    id: str
+    extracted_value: str = Field(min_length=1, max_length=8000)
+    confirm_verified: bool = True
+
+
+class MeasurementFieldUpdate(BaseModel):
+    id: str
+    test_name: Optional[str] = Field(default=None, max_length=255)
+    measured_value_raw: Optional[str] = Field(default=None, max_length=80)
+    unit: Optional[str] = Field(default=None, max_length=64)
+    reference_range_raw: Optional[str] = Field(default=None, max_length=120)
+    confirm_verified: bool = True
+
+
+class VerifyReportFieldsRequest(BaseModel):
+    report_date: Optional[str] = Field(default=None, max_length=64)
+    sections: List[SectionFieldUpdate] = Field(default_factory=list)
+    measurements: List[MeasurementFieldUpdate] = Field(default_factory=list)
 
 
 class ExplainReportRequest(BaseModel):
@@ -75,6 +136,7 @@ class ExplainReportRequest(BaseModel):
 class ExplainTermRequest(BaseModel):
     term: str = Field(min_length=1, max_length=200)
     measurement_id: Optional[str] = None
+    section_id: Optional[str] = None
     language: str = "en"
 
 

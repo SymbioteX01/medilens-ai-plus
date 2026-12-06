@@ -41,8 +41,39 @@ export interface ExtractedMeasurement {
   ref_high: number | null;
   abnormality_flag: 'normal' | 'outside_range' | 'uncertain';
   report_flag_raw: string | null;
+  original_text?: string | null;
+  page_number?: number;
+  verification_status?: 'verified' | 'uncertain' | 'user_corrected' | 'needs_review' | string;
   confidence: number;
   is_uncertain: boolean;
+}
+
+export interface ExtractedSection {
+  id: string;
+  section_key: string;
+  section_label: string;
+  extracted_value: string;
+  original_text: string;
+  confidence: number;
+  page_number: number;
+  verification_status: 'verified' | 'uncertain' | 'user_corrected' | 'needs_review' | string;
+  is_uncertain: boolean;
+  uncertainty_reason?: string | null;
+  clinical_terms: string[];
+}
+
+export interface SectionNote {
+  section_label: string;
+  documented_finding: string;
+  plain_explanation: string;
+  terminology_explained?: string | null;
+  uncertainty_note?: string | null;
+}
+
+export interface TerminologyGlossaryItem {
+  term: string;
+  simple_meaning: string;
+  context_in_report?: string | null;
 }
 
 export interface MedicalSourceRef {
@@ -65,6 +96,8 @@ export interface ReportExplanation {
     range_context: string;
     uncertainty_note?: string | null;
   }>;
+  section_notes?: SectionNote[];
+  terminology_glossary?: TerminologyGlossaryItem[];
   questions_for_doctor: string[];
   limitations_and_uncertainty: string;
   disclaimer: string;
@@ -77,10 +110,15 @@ export interface MedicalReportSummary {
   title: string;
   file_name: string;
   file_type: string;
+  document_type?: string;
+  report_category?: string;
+  report_category_label?: string | null;
+  page_count?: number;
   report_date: string | null;
   extraction_confidence: number;
   extraction_status: 'verified' | 'needs_review' | 'low_confidence';
   measurements_count: number;
+  sections_count?: number;
   has_explanation: boolean;
   created_at: string;
 }
@@ -89,8 +127,27 @@ export interface MedicalReportDetail extends MedicalReportSummary {
   patient_label: string | null;
   raw_extracted_text: string;
   uncertainty_reasons: string[];
+  document_metadata?: Record<string, unknown>;
+  structured_sections?: ExtractedSection[];
   measurements: ExtractedMeasurement[];
   explanation: ReportExplanation | null;
+}
+
+export interface VerifyReportFieldsRequest {
+  report_date?: string | null;
+  sections?: Array<{
+    id: string;
+    extracted_value: string;
+    confirm_verified?: boolean;
+  }>;
+  measurements?: Array<{
+    id: string;
+    test_name?: string;
+    measured_value_raw?: string;
+    unit?: string | null;
+    reference_range_raw?: string | null;
+    confirm_verified?: boolean;
+  }>;
 }
 
 export interface ExplainTermResponse {

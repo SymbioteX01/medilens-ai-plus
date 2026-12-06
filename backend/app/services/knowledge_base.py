@@ -257,6 +257,148 @@ MEDICAL_KNOWLEDGE_STORE: Dict[str, MedicalKnowledgeEntry] = {
             concept="vitamin_b12",
         ),
     ),
+    "upper_gi_endoscopy": MedicalKnowledgeEntry(
+        canonical_name="upper_gi_endoscopy",
+        display_title="Upper GI Endoscopy (Gastroscopy / EGD)",
+        what_it_is="A procedure where a doctor uses a thin flexible camera (endoscope) to look at the lining of the food pipe (oesophagus), stomach, and first part of the small intestine (duodenum).",
+        body_role="Allows direct visual inspection of the upper digestive tract lining and small tissue sampling (biopsy) if needed.",
+        why_measured="Performed to investigate symptoms such as acid reflux, indigestion, upper abdominal pain, nausea, or difficulty swallowing.",
+        interpretation_caution="Endoscopy descriptions reflect visual mucosal findings and must be interpreted by a gastroenterologist or ordering physician, especially alongside biopsy results.",
+        source=MedicalSourceRef(
+            id="niddk-upper-gi-endoscopy",
+            title="Upper GI Endoscopy",
+            organization="NIDDK (National Institutes of Health)",
+            url="https://www.niddk.nih.gov/health-information/diagnostic-tests/upper-gi-endoscopy",
+            concept="upper_gi_endoscopy",
+        ),
+    ),
+    "gastritis": MedicalKnowledgeEntry(
+        canonical_name="gastritis",
+        display_title="Gastritis / Antral Erythema",
+        what_it_is="Irritation or inflammation of the stomach lining (mucosa), sometimes seen visually as redness (erythema) or tiny surface breaks (erosions).",
+        body_role="The stomach lining produces acid and protective mucus to digest food safely.",
+        why_measured="Noted during gastroscopy or biopsy to explain upper stomach discomfort or guide clinical evaluation.",
+        interpretation_caution="Visual redness alone cannot confirm the underlying cause (such as H. pylori, medicines, or acid irritation); a clinician correlates findings with biopsy and symptoms.",
+        source=MedicalSourceRef(
+            id="niddk-gastritis",
+            title="Gastritis & Gastropathy",
+            organization="NIDDK (National Institutes of Health)",
+            url="https://www.niddk.nih.gov/health-information/digestive-diseases/gastritis-gastropathy",
+            concept="gastritis",
+        ),
+    ),
+    "esophagitis": MedicalKnowledgeEntry(
+        canonical_name="esophagitis",
+        display_title="Esophagitis / Oesophagitis",
+        what_it_is="Irritation or inflammation of the inner lining of the oesophagus (food pipe).",
+        body_role="The oesophagus carries food and liquid from the mouth to the stomach.",
+        why_measured="Evaluated during upper endoscopy to check for acid reflux effects or mucosal irritation.",
+        interpretation_caution="Grading (such as LA Grade A-D) and clinical significance should be reviewed by your doctor alongside symptoms.",
+        source=MedicalSourceRef(
+            id="medlineplus-esophagitis",
+            title="Esophagitis",
+            organization="MedlinePlus (NIH)",
+            url="https://medlineplus.gov/ency/article/001153.htm",
+            concept="esophagitis",
+        ),
+    ),
+    "hiatal_hernia": MedicalKnowledgeEntry(
+        canonical_name="hiatal_hernia",
+        display_title="Hiatal Hernia",
+        what_it_is="A finding where the upper part of the stomach pushes slightly upward through the diaphragm opening where the oesophagus passes.",
+        body_role="The diaphragm and lower oesophageal sphincter normally help keep stomach acid from rising into the food pipe.",
+        why_measured="Sometimes observed during upper GI endoscopy or imaging when assessing reflux symptoms.",
+        interpretation_caution="Many small hiatal hernias cause mild or no symptoms; clinical importance is determined by your doctor.",
+        source=MedicalSourceRef(
+            id="medlineplus-hiatal-hernia",
+            title="Hiatal Hernia",
+            organization="MedlinePlus (NIH)",
+            url="https://medlineplus.gov/hiatalhernia.html",
+            concept="hiatal_hernia",
+        ),
+    ),
+    "h_pylori": MedicalKnowledgeEntry(
+        canonical_name="h_pylori",
+        display_title="Helicobacter pylori (H. pylori) / Rapid Urease Test",
+        what_it_is="A bacterium that can live in the stomach lining, often checked during endoscopy via a Rapid Urease Test (RUT) or biopsy.",
+        body_role="Can contribute to stomach lining irritation or ulcers in some people.",
+        why_measured="Tested so a doctor knows whether targeted evaluation or follow-up is appropriate.",
+        interpretation_caution="Test results (positive, negative, or pending) must be reviewed by a physician before any treatment decisions.",
+        source=MedicalSourceRef(
+            id="medlineplus-hpylori",
+            title="Helicobacter Pylori (H. Pylori) Tests",
+            organization="MedlinePlus (NIH)",
+            url="https://medlineplus.gov/lab-tests/helicobacter-pylori-h-pylori-tests/",
+            concept="h_pylori",
+        ),
+    ),
+    "colonoscopy": MedicalKnowledgeEntry(
+        canonical_name="colonoscopy",
+        display_title="Colonoscopy",
+        what_it_is="An endoscopic examination of the large intestine (rectum and colon) using a flexible camera.",
+        body_role="Examines the colon lining for inflammation, polyps, or bleeding sources.",
+        why_measured="Performed for bowel symptom evaluation, screening, or follow-up.",
+        interpretation_caution="If tissue or polyps were sampled, final interpretation depends on histopathology results reviewed by a clinician.",
+        source=MedicalSourceRef(
+            id="niddk-colonoscopy",
+            title="Colonoscopy",
+            organization="NIDDK (National Institutes of Health)",
+            url="https://www.niddk.nih.gov/health-information/diagnostic-tests/colonoscopy",
+            concept="colonoscopy",
+        ),
+    ),
+    "diagnostic_imaging": MedicalKnowledgeEntry(
+        canonical_name="diagnostic_imaging",
+        display_title="Diagnostic Imaging & Clinical Procedures (Ultrasound / X-Ray / CT / MRI / ECG)",
+        what_it_is="Medical imaging or electrical heart-rhythm tracings interpreted by specialist physicians.",
+        body_role="Helps clinicians visualize internal structures or cardiac electrical activity non-invasively.",
+        why_measured="Ordered to evaluate specific symptoms or monitor known findings.",
+        interpretation_caution="Report impressions must always be correlated with clinical examination and history by the ordering doctor.",
+        source=MedicalSourceRef(
+            id="medlineplus-diagnostic-tests",
+            title="Diagnostic Tests",
+            organization="MedlinePlus (NIH)",
+            url="https://medlineplus.gov/diagnostictests.html",
+            concept="diagnostic_imaging",
+        ),
+    ),
+}
+
+CLINICAL_KEYWORD_TO_KB: Dict[str, str] = {
+    "gastroscopy": "upper_gi_endoscopy",
+    "endoscopy": "upper_gi_endoscopy",
+    "oesophagus": "upper_gi_endoscopy",
+    "esophagus": "upper_gi_endoscopy",
+    "duodenum": "upper_gi_endoscopy",
+    "stomach": "upper_gi_endoscopy",
+    "ogd": "upper_gi_endoscopy",
+    "egd": "upper_gi_endoscopy",
+    "gastritis": "gastritis",
+    "erythema": "gastritis",
+    "erosion": "gastritis",
+    "antral": "gastritis",
+    "duodenitis": "gastritis",
+    "ulcer": "gastritis",
+    "esophagitis": "esophagitis",
+    "oesophagitis": "esophagitis",
+    "hiatal": "hiatal_hernia",
+    "hiatus": "hiatal_hernia",
+    "pylori": "h_pylori",
+    "urease": "h_pylori",
+    "rut": "h_pylori",
+    "colonoscopy": "colonoscopy",
+    "sigmoidoscopy": "colonoscopy",
+    "caecum": "colonoscopy",
+    "ultrasound": "diagnostic_imaging",
+    "sonography": "diagnostic_imaging",
+    "x-ray": "diagnostic_imaging",
+    "radiograph": "diagnostic_imaging",
+    "ct ": "diagnostic_imaging",
+    "mri": "diagnostic_imaging",
+    "ecg": "diagnostic_imaging",
+    "ekg": "diagnostic_imaging",
+    "biopsy": "diagnostic_imaging",
+    "histopathology": "diagnostic_imaging",
 }
 
 GENERAL_HEALTH_SOURCE = MedicalSourceRef(
@@ -276,6 +418,11 @@ def retrieve_knowledge_for_terms(terms: List[str]) -> List[MedicalKnowledgeEntry
         if canon in MEDICAL_KNOWLEDGE_STORE and canon not in seen:
             seen.add(canon)
             found.append(MEDICAL_KNOWLEDGE_STORE[canon])
+        lowered = term.lower()
+        for kw, kb_key in CLINICAL_KEYWORD_TO_KB.items():
+            if kw in lowered and kb_key in MEDICAL_KNOWLEDGE_STORE and kb_key not in seen:
+                seen.add(kb_key)
+                found.append(MEDICAL_KNOWLEDGE_STORE[kb_key])
     return found
 
 

@@ -110,8 +110,10 @@ export const DashboardPage: React.FC = () => {
               <div className="mt-2">
                 <p className="truncate text-base font-bold text-ink-primary">{latestReport.title}</p>
                 <p className="text-xs text-ink-muted">
-                  {latestReport.measurements_count} measurements •{' '}
-                  {Math.round(latestReport.extraction_confidence * 100)}% confidence
+                  {latestReport.measurements_count > 0
+                    ? `${latestReport.measurements_count} measurements`
+                    : `${latestReport.sections_count ?? 0} clinical sections`}{' '}
+                  • {Math.round(latestReport.extraction_confidence * 100)}% confidence
                 </p>
               </div>
             ) : (
@@ -183,9 +185,16 @@ export const DashboardPage: React.FC = () => {
                           <h3 className="font-bold text-ink-primary">{rep.title}</h3>
                           <p className="text-xs text-ink-muted">
                             {rep.report_date || new Date(rep.created_at).toLocaleDateString()} •{' '}
-                            {rep.file_type.toUpperCase()} • {rep.measurements_count} values
+                            {rep.file_type.toUpperCase()}
+                            {rep.page_count && rep.page_count > 1 ? ` (${rep.page_count} pages)` : ''} •{' '}
+                            {rep.measurements_count > 0
+                              ? `${rep.measurements_count} values`
+                              : `${rep.sections_count ?? 0} clinical sections`}
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {rep.report_category_label && (
+                              <Badge tone="neutral">{rep.report_category_label}</Badge>
+                            )}
                             <Badge
                               tone={
                                 rep.extraction_status === 'verified'

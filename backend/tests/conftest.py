@@ -81,11 +81,12 @@ class FakeGroundedLLM:
             )
 
         # Report explanation JSON
+        has_sections = "No narrative or anatomical clinical sections" not in user_prompt
         return json.dumps(
             {
-                "summary": "This educational summary explains your uploaded lab values in simple terms.",
+                "summary": "This educational summary explains your uploaded report findings in simple terms. A qualified clinician must interpret these findings alongside your symptoms.",
                 "key_takeaways": [
-                    "Hemoglobin is 10 g/dL compared to the report range of 12.0 - 15.5."
+                    "Findings from the report are preserved alongside plain-language definitions."
                 ],
                 "measurement_notes": [
                     {
@@ -94,11 +95,33 @@ class FakeGroundedLLM:
                         "range_context": "Your value 10 g/dL is below this report's range (12.0 - 15.5).",
                         "uncertainty_note": None,
                     }
-                ],
+                ]
+                if not has_sections
+                else [],
+                "section_notes": [
+                    {
+                        "section_label": "Stomach Findings",
+                        "documented_finding": "Antral erythema noted on mucosa.",
+                        "plain_explanation": "Redness was observed in the lower part of the stomach lining; your doctor determines its clinical significance.",
+                        "terminology_explained": "Erythema means redness of the lining; antrum is the lower portion of the stomach.",
+                        "uncertainty_note": "Verify any low-confidence OCR lines against the original document." if "UNCERTAIN OCR" in user_prompt else None,
+                    }
+                ]
+                if has_sections
+                else [],
+                "terminology_glossary": [
+                    {
+                        "term": "Antral erythema",
+                        "simple_meaning": "Redness in the lower stomach lining (antrum).",
+                        "context_in_report": "Documented under Stomach Findings.",
+                    }
+                ]
+                if has_sections
+                else [],
                 "questions_for_doctor": [
-                    "Should this test be repeated or evaluated with iron studies?"
+                    "Should these findings be reviewed alongside biopsy results or symptoms?"
                 ],
-                "limitations_and_uncertainty": "Educational awareness only; clinical history is needed.",
+                "limitations_and_uncertainty": "Educational awareness only; a qualified clinician must interpret the findings.",
             }
         )
 

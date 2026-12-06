@@ -77,10 +77,13 @@ def generate_explanation_pdf(
 
     story = []
     story.append(Paragraph("MediLens AI+ - Medical Report Summary", title_style))
+    doc_type_lbl = getattr(report, "document_type", "unknown")
+    cat_lbl = getattr(report, "report_category_label", None) or "Clinical Report"
     story.append(
         Paragraph(
             _safe_ascii_fallback(
-                f"Report: {report.title} | Date: {report.report_date or 'Not detected'} | "
+                f"Report: {report.title} | Category: {cat_lbl} | Source: {doc_type_lbl} | "
+                f"Date: {report.report_date or 'Not detected'} | "
                 f"Language: {LANGUAGE_NAMES.get(language, language)} | "
                 f"Extraction Confidence: {round(report.extraction_confidence * 100)}%"
             ),
@@ -90,38 +93,72 @@ def generate_explanation_pdf(
     story.append(Spacer(1, 8))
     story.append(Paragraph(EDUCATIONAL_DISCLAIMER, disclaimer_style))
 
-    story.append(Paragraph("Extracted Lab Measurements (Original Values Preserved)", h2_style))
-    table_data = [["Test Name", "Measured Value", "Unit", "Report Reference Range", "Status"]]
-    for m in measurements:
-        table_data.append(
-            [
-                _safe_ascii_fallback(m.test_name),
-                _safe_ascii_fallback(m.measured_value_raw),
-                _safe_ascii_fallback(m.unit or "-"),
-                _safe_ascii_fallback(m.reference_range_raw or "Not printed"),
-                _safe_ascii_fallback(m.abnormality_flag),
-            ]
-        )
+    sections = getattr(report, "structured_sections", None) or []
+    if sections:
+        story.append(Paragraph("Extracted Clinical Sections (Documented Findings Preserved)", h2_style))
+        sec_data = [["Section", "Extracted Finding", "Page", "Status"]]
+        for sec in sections:
+            if not isinstance(sec, dict):
+                continue
+            sec_data.append(
+                [
+                    _safe_ascii_fallback(str(sec.get("section_label", "Section"))),
+                    _safe_ascii_fallback(str(sec.get("extracted_value", ""))),
+                    _safe_ascii_fallback(f"p.{sec.get('page_number', 1)}"),
+                    _safe_ascii_fallback(str(sec.get("verification_status", "needs_review"))),
+                ]
+            )
+        if len(sec_data) > 1:
+            sec_table = Table(sec_data, colWidths=[38 * mm, 92 * mm, 16 * mm, 26 * mm])
+            sec_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B625B")),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DFD8C8")),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FBF9F4")]),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("PADDING", (0, 0), (-1, -1), 5),
+                    ]
+                )
+            )
+            story.append(sec_table)
 
-    if len(table_data) == 1:
-        table_data.append(["No structured values extracted", "-", "-", "-", "needs_review"])
+    if measurements or not sections:
+        story.append(Paragraph("Extracted Lab Measurements (Original Values Preserved)", h2_style))
+        table_data = [["Test Name", "Measured Value", "Unit", "Report Reference Range", "Status"]]
+        for m in measurements:
+            table_data.append(
+                [
+                    _safe_ascii_fallback(m.test_name),
+                    _safe_ascii_fallback(m.measured_value_raw),
+                    _safe_ascii_fallback(m.unit or "-"),
+                    _safe_ascii_fallback(m.reference_range_raw or "Not printed"),
+                    _safe_ascii_fallback(m.abnormality_flag),
+                ]
+            )
 
-    table = Table(table_data, colWidths=[52 * mm, 26 * mm, 24 * mm, 44 * mm, 26 * mm])
-    table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B625B")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DFD8C8")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FBF9F4")]),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("PADDING", (0, 0), (-1, -1), 5),
-            ]
+        if len(table_data) == 1:
+            table_data.append(["No structured values extracted", "-", "-", "-", "needs_review"])
+
+        table = Table(table_data, colWidths=[52 * mm, 26 * mm, 24 * mm, 44 * mm, 26 * mm])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B625B")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DFD8C8")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FBF9F4")]),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("PADDING", (0, 0), (-1, -1), 5),
+                ]
+            )
         )
-    )
-    story.append(table)
+        story.append(table)
 
     if explanation:
         story.append(Paragraph("Explanation Summary", h2_style))

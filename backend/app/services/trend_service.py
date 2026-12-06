@@ -267,6 +267,8 @@ def infer_report_type(report: Report, measurements: List[ExtractedMeasurement]) 
         return matched_panels[0]
     if len(matched_panels) > 1:
         return "Comprehensive Lab Panel"
+    if getattr(report, "report_category_label", None) and getattr(report, "report_category", "") not in ("blood_investigation", "other_clinical", ""):
+        return str(report.report_category_label)
     return f"{report.file_type.upper()} Lab Report"
 
 

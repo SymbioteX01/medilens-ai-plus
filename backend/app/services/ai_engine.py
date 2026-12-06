@@ -7,7 +7,13 @@ from fastapi import HTTPException, status
 
 from app.core.config import LANGUAGE_NAMES, Settings
 from app.db.models import ExtractedMeasurement, Report
-from app.schemas.report import ExplainTermResponse, MeasurementNote, MedicalSourceRef
+from app.schemas.report import (
+    ExplainTermResponse,
+    MeasurementNote,
+    MedicalSourceRef,
+    SectionNote,
+    TerminologyGlossaryItem,
+)
 from app.schemas.trend import TrendExplainResponse
 from app.services.knowledge_base import (
     GENERAL_HEALTH_SOURCE,
@@ -217,15 +223,61 @@ def _parse_json_response(raw: str) -> Dict[str, Any]:
 
 def _format_measurements_for_prompt(measurements: List[ExtractedMeasurement]) -> str:
     if not measurements:
-        return "No structured measurements were extracted from this report."
+        return "No structured numeric lab measurements were extracted from this report."
     lines = []
     for m in measurements:
+        v_status = getattr(m, "verification_status", "needs_review")
+        page_num = getattr(m, "page_number", 1)
+        orig = getattr(m, "original_text", None) or ""
+        uncertain_tag = " [UNCERTAIN OCR — VERIFY AGAINST ORIGINAL]" if getattr(m, "is_uncertain", False) else ""
+        orig_part = f" | Original OCR Text: {orig}" if orig else ""
         lines.append(
             f"- Test: {m.test_name} | Measured: {m.measured_value_raw} {m.unit or ''} | "
             f"Report Reference Range: {m.reference_range_raw or 'Not clearly printed'} | "
-            f"Range Status: {m.abnormality_flag} | Confidence: {m.confidence:.2f}"
+            f"Range Status: {m.abnormality_flag} | Page: {page_num} | "
+            f"Confidence: {m.confidence:.2f} | Verification: {v_status}{uncertain_tag}{orig_part}"
         )
     return "\n".join(lines)
+
+
+def _format_sections_for_prompt(report: Report) -> str:
+    sections = getattr(report, "structured_sections", None) or []
+    if not sections:
+        return "No narrative or anatomical clinical sections were extracted."
+    lines = []
+    for sec in sections:
+        if not isinstance(sec, dict):
+            continue
+        label = sec.get("section_label", "Section")
+        val = sec.get("extracted_value", "")
+        orig = sec.get("original_text", "")
+        conf = float(sec.get("confidence", 0.0))
+        page_num = sec.get("page_number", 1)
+        v_status = sec.get("verification_status", "needs_review")
+        is_uncertain = bool(sec.get("is_uncertain", False))
+        uncertain_tag = " [UNCERTAIN OCR — DO NOT TREAT AS CONFIRMED FACT]" if is_uncertain else ""
+        lines.append(
+            f"- {label} (Page {page_num}, Confidence {conf:.2f}, Status: {v_status}){uncertain_tag}:\n"
+            f"  Extracted Finding: {val}\n"
+            f"  Original OCR Text: {orig}"
+        )
+    return "\n".join(lines)
+
+
+def _collect_report_kb_terms(report: Report, measurements: List[ExtractedMeasurement]) -> List[str]:
+    terms = [m.test_name for m in measurements]
+    cat_label = getattr(report, "report_category_label", None)
+    if cat_label:
+        terms.append(str(cat_label))
+    for sec in (getattr(report, "structured_sections", None) or []):
+        if isinstance(sec, dict):
+            if sec.get("section_label"):
+                terms.append(str(sec["section_label"]))
+            if sec.get("extracted_value"):
+                terms.append(str(sec["extracted_value"]))
+            for ct in (sec.get("clinical_terms") or []):
+                terms.append(str(ct))
+    return terms
 
 
 def generate_report_explanation(
@@ -235,31 +287,46 @@ def generate_report_explanation(
     llm: LLMClient,
 ) -> Dict[str, Any]:
     lang_label = LANGUAGE_NAMES.get(language, "English")
-    terms = [m.test_name for m in measurements]
+    terms = _collect_report_kb_terms(report, measurements)
     kb_entries = retrieve_knowledge_for_terms(terms)
     kb_context, sources = build_knowledge_context_text(kb_entries)
+
+    doc_type = getattr(report, "document_type", "unknown")
+    rep_cat = getattr(report, "report_category_label", None) or getattr(report, "report_category", "Clinical Report")
+    sections_text = _format_sections_for_prompt(report)
 
     system_prompt = (
         "You are MediLens AI+, a patient-friendly medical report education assistant. "
         "STRICT RULES:\n"
         "1. NEVER diagnose a disease, prescribe medicines, or recommend dosage/treatment changes.\n"
-        "2. NEVER invent missing values, units, or reference ranges. Use ONLY values printed in the report data.\n"
-        "3. Evaluate values ONLY against the reference range printed on THIS report.\n"
-        "4. Preserve original medical test names, numbers, and units alongside simple explanations.\n"
-        "5. Clearly communicate uncertainty if any value, unit, or reference range is unclear or missing.\n"
-        f"6. Write ALL explanatory text naturally and warmly in {lang_label} (never literal machine-translated jargon). "
+        "2. NEVER invent missing values, units, clinical findings, or reference ranges. Use ONLY content present in the extracted report data.\n"
+        "3. Evaluate lab numbers ONLY against the reference range printed on THIS report.\n"
+        "4. Preserve original medical terminology, test names, numbers, and units alongside simple explanations.\n"
+        "5. Clearly SEPARATE documented findings from the report vs. your plain-language AI explanations.\n"
+        "6. NEVER turn an uncertain or low-confidence OCR result ([UNCERTAIN OCR]) into a confirmed medical fact; explicitly state that it requires verification against the original document.\n"
+        "7. NEVER infer diseases or clinical findings from endoscopy photographs or embedded images; rely strictly on documented text.\n"
+        "8. Clearly state that a qualified clinician/specialist must interpret the findings alongside symptoms and history.\n"
+        f"9. Write ALL explanatory text naturally and warmly in {lang_label} (never literal machine-translated jargon). "
         "If a concept cannot be expressed confidently in that language, state that limitation honestly.\n"
-        "7. Return strictly valid JSON with keys: summary (string), key_takeaways (array of strings), "
-        "measurement_notes (array of objects with test_name, plain_explanation, range_context, uncertainty_note), "
-        "questions_for_doctor (array of strings), limitations_and_uncertainty (string)."
+        "10. Return strictly valid JSON with keys:\n"
+        "   - summary (string)\n"
+        "   - key_takeaways (array of strings)\n"
+        "   - measurement_notes (array of objects with test_name, plain_explanation, range_context, uncertainty_note)\n"
+        "   - section_notes (array of objects with section_label, documented_finding, plain_explanation, terminology_explained, uncertainty_note)\n"
+        "   - terminology_glossary (array of objects with term, simple_meaning, context_in_report)\n"
+        "   - questions_for_doctor (array of strings)\n"
+        "   - limitations_and_uncertainty (string)"
     )
 
     user_prompt = (
         f"Target Language: {lang_label} ({language})\n"
         f"Report Title: {report.title}\n"
+        f"Detected Document Type: {doc_type}\n"
+        f"Report Category: {rep_cat}\n"
         f"Report Date: {report.report_date or 'Not detected'}\n"
         f"Extraction Confidence: {report.extraction_confidence:.2f} ({report.extraction_status})\n"
         f"Uncertainty Warnings: {report.uncertainty_reasons}\n\n"
+        f"EXTRACTED CLINICAL SECTIONS FROM THIS REPORT:\n{sections_text}\n\n"
         f"EXTRACTED MEASUREMENTS FROM THIS REPORT:\n{_format_measurements_for_prompt(measurements)}\n\n"
         f"TRUSTED MEDICAL KNOWLEDGE REFERENCES:\n{kb_context}\n\n"
         "Generate a calm, educational, structured JSON explanation."
@@ -280,15 +347,41 @@ def generate_report_explanation(
         if isinstance(item, dict)
     ]
 
+    sec_notes_raw = parsed.get("section_notes") or []
+    section_notes = [
+        SectionNote(
+            section_label=str(item.get("section_label", "")),
+            documented_finding=str(item.get("documented_finding", "")),
+            plain_explanation=str(item.get("plain_explanation", "")),
+            terminology_explained=item.get("terminology_explained"),
+            uncertainty_note=item.get("uncertainty_note"),
+        ).model_dump()
+        for item in sec_notes_raw
+        if isinstance(item, dict)
+    ]
+
+    glossary_raw = parsed.get("terminology_glossary") or []
+    glossary = [
+        TerminologyGlossaryItem(
+            term=str(item.get("term", "")),
+            simple_meaning=str(item.get("simple_meaning", "")),
+            context_in_report=item.get("context_in_report"),
+        ).model_dump()
+        for item in glossary_raw
+        if isinstance(item, dict) and item.get("term")
+    ]
+
     return {
         "summary": str(parsed.get("summary", "")),
         "key_takeaways": [str(x) for x in (parsed.get("key_takeaways") or [])],
         "measurement_notes": notes,
+        "section_notes": section_notes,
+        "terminology_glossary": glossary,
         "questions_for_doctor": [str(x) for x in (parsed.get("questions_for_doctor") or [])],
         "limitations_and_uncertainty": str(
             parsed.get(
                 "limitations_and_uncertainty",
-                "Lab measurements require clinical interpretation alongside symptoms and medical history.",
+                "Medical report findings require clinical interpretation by a qualified doctor alongside symptoms and medical history.",
             )
         ),
         "disclaimer": EDUCATIONAL_DISCLAIMER,
@@ -302,9 +395,10 @@ def generate_explain_anything(
     report: Report,
     language: str,
     llm: LLMClient,
+    section: Optional[Dict[str, Any]] = None,
 ) -> ExplainTermResponse:
     lang_label = LANGUAGE_NAMES.get(language, "English")
-    kb_entries = retrieve_knowledge_for_terms([term])
+    kb_entries = retrieve_knowledge_for_terms([term, getattr(report, "report_category_label", "") or ""])
     kb_context, sources = build_knowledge_context_text(kb_entries)
 
     meas_context = "No matching numeric row selected."
@@ -314,29 +408,43 @@ def generate_explain_anything(
             f"Measured Value: {measurement.measured_value_raw} {measurement.unit or ''}\n"
             f"Report Reference Range: {measurement.reference_range_raw or 'Not clearly printed'}\n"
             f"Abnormality Status (vs this report's range): {measurement.abnormality_flag}\n"
+            f"Page: {getattr(measurement, 'page_number', 1)} | "
+            f"Verification: {getattr(measurement, 'verification_status', 'needs_review')} | "
             f"Extraction Confidence: {measurement.confidence:.2f}"
+        )
+    elif section:
+        meas_context = (
+            f"Clinical Section: {section.get('section_label', 'Section')}\n"
+            f"Documented Finding: {section.get('extracted_value', '')}\n"
+            f"Original OCR Text: {section.get('original_text', '')}\n"
+            f"Page: {section.get('page_number', 1)} | "
+            f"Verification: {section.get('verification_status', 'needs_review')} | "
+            f"Uncertain OCR: {bool(section.get('is_uncertain', False))} | "
+            f"Confidence: {float(section.get('confidence', 0.0)):.2f}"
         )
 
     system_prompt = (
         "You are MediLens AI+ 'Explain Anything' engine. "
-        "Explain the selected medical term for a patient without medical training.\n"
+        "Explain the selected medical term or clinical finding for a patient without medical training.\n"
         f"Respond naturally in {lang_label} while preserving the original medical term name, numbers, and units.\n"
-        "NEVER diagnose, prescribe, or invent missing values. Use ONLY the uploaded report's reference range.\n"
+        "NEVER diagnose, prescribe, treat, infer diseases from endoscopy photos, or invent missing values. "
+        "If OCR confidence is low or uncertain, clearly state it must be verified against the original document.\n"
         "Return strictly valid JSON with keys:\n"
-        "- what_it_means (string: what this test/term is)\n"
-        "- body_role (string: what it does in the human body)\n"
-        "- why_measured (string: why doctors measure it)\n"
-        "- what_report_says (string: exact value & unit from this report, or note if missing)\n"
-        "- range_relationship (string: how it relates to THIS report's printed reference range)\n"
+        "- what_it_means (string: what this test/term/finding means in plain language)\n"
+        "- body_role (string: what organ or body process is involved)\n"
+        "- why_measured (string: why doctors evaluate or document this)\n"
+        "- what_report_says (string: exact documented value/finding from this report, or note if missing)\n"
+        "- range_relationship (string: how it relates to THIS report's printed reference range or clinical context)\n"
         "- doctor_clarifications (array of strings: practical questions/topics to clarify with a doctor)\n"
-        "- uncertainty_note (string or null: limitations or low-confidence warnings)"
+        "- uncertainty_note (string or null: OCR limitations or clinician-interpretation notes)"
     )
 
     user_prompt = (
         f"Target Language: {lang_label} ({language})\n"
         f"Selected Medical Term: {term}\n"
-        f"Report Title: {report.title}\n\n"
-        f"UPLOADED REPORT MEASUREMENT:\n{meas_context}\n\n"
+        f"Report Title: {report.title}\n"
+        f"Report Category: {getattr(report, 'report_category_label', None) or 'Clinical Report'}\n\n"
+        f"UPLOADED REPORT CONTEXT:\n{meas_context}\n\n"
         f"TRUSTED MEDICAL REFERENCES:\n{kb_context}"
     )
 
@@ -369,14 +477,16 @@ def generate_chat_response(
     emergency = detect_emergency_intent(user_message)
     lang_label = LANGUAGE_NAMES.get(language, "English")
 
-    terms = [m.test_name for m in measurements] + [user_message]
+    terms = (_collect_report_kb_terms(report, measurements) if report else []) + [user_message]
     kb_entries = retrieve_knowledge_for_terms(terms)
     kb_context, sources = build_knowledge_context_text(kb_entries)
 
     if report:
         report_ctx = (
-            f"SELECTED REPORT: {report.title} (Date: {report.report_date or 'Unknown'}, "
-            f"Confidence: {report.extraction_confidence:.2f})\n"
+            f"SELECTED REPORT: {report.title} (Category: {getattr(report, 'report_category_label', None) or 'Report'}, "
+            f"Document Type: {getattr(report, 'document_type', 'unknown')}, "
+            f"Date: {report.report_date or 'Unknown'}, Confidence: {report.extraction_confidence:.2f})\n"
+            f"EXTRACTED CLINICAL SECTIONS:\n{_format_sections_for_prompt(report)}\n"
             f"MEASUREMENTS:\n{_format_measurements_for_prompt(measurements)}\n"
             f"UNCERTAINTY NOTES: {report.uncertainty_reasons}"
         )
@@ -390,11 +500,12 @@ def generate_chat_response(
         f"Reply in {lang_label} ({language}). Accept questions in any supported Indian language or mixed language (Hinglish, Tanglish, etc.).\n"
         "MANDATORY SAFETY & GROUNDING RULES:\n"
         "1. Clearly distinguish facts extracted from the uploaded report vs. general educational medical knowledge.\n"
-        "2. NEVER invent values, dates, or tests not present in the SELECTED REPORT.\n"
-        "3. If the user asks about a test not in the report, explicitly state it is not present in the selected report.\n"
-        "4. NEVER diagnose diseases, prescribe medicines, or recommend dosage changes.\n"
-        "5. If emergency symptoms are mentioned, prioritize advising immediate emergency medical care (112 / 108 in India).\n"
-        "6. Return strictly valid JSON with keys: reply (string), referenced_tests (array of strings)."
+        "2. NEVER invent values, findings, dates, or tests not present in the SELECTED REPORT.\n"
+        "3. NEVER treat uncertain OCR items as confirmed medical facts; note uncertainty when present.\n"
+        "4. If the user asks about a test or finding not in the report, explicitly state it is not present in the selected report.\n"
+        "5. NEVER diagnose diseases, prescribe medicines, recommend treatment, or infer findings from endoscopy photographs.\n"
+        "6. If emergency symptoms are mentioned, prioritize advising immediate emergency medical care (112 / 108 in India).\n"
+        "7. Return strictly valid JSON with keys: reply (string), referenced_tests (array of strings)."
     )
 
     user_prompt = (
@@ -432,15 +543,17 @@ def build_voice_system_instruction(
 ) -> tuple[str, List[MedicalSourceRef]]:
     """Build report-grounded, safety-hardened instructions and sources for live voice sessions."""
     lang_label = LANGUAGE_NAMES.get(language, "English")
-    terms = [m.test_name for m in measurements]
+    terms = _collect_report_kb_terms(report, measurements) if report else []
     kb_entries = retrieve_knowledge_for_terms(terms)
     kb_context, sources = build_knowledge_context_text(kb_entries)
     resolved_sources = sources if sources else [GENERAL_HEALTH_SOURCE]
 
     if report:
         report_ctx = (
-            f"SELECTED REPORT: {report.title} (Date: {report.report_date or 'Unknown'}, "
+            f"SELECTED REPORT: {report.title} (Category: {getattr(report, 'report_category_label', None) or 'Report'}, "
+            f"Date: {report.report_date or 'Unknown'}, "
             f"Extraction Confidence: {report.extraction_confidence:.2f}, Status: {report.extraction_status})\n"
+            f"EXTRACTED CLINICAL SECTIONS:\n{_format_sections_for_prompt(report)}\n"
             f"EXTRACTED MEASUREMENTS:\n{_format_measurements_for_prompt(measurements)}\n"
             f"UNCERTAINTY / OCR NOTES: {report.uncertainty_reasons or 'None flagged'}"
         )

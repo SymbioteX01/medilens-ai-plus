@@ -18,9 +18,11 @@ from app.schemas.report import (
     ExplainTermRequest,
     ExplainTermResponse,
     ExtractedMeasurementResponse,
+    ExtractedSectionResponse,
     MedicalReportDetail,
     MedicalReportSummary,
     ReportExplanationResponse,
+    VerifyReportFieldsRequest,
 )
 from app.services.ai_engine import (
     EDUCATIONAL_DISCLAIMER,
@@ -35,7 +37,13 @@ from app.services.document_processor import (
     extract_document_text,
     validate_uploaded_document,
 )
-from app.services.medical_extractor import extract_structured_medical_data
+from app.services.medical_extractor import (
+    _to_float,
+    canonicalize_test_name,
+    compute_abnormality_flag,
+    extract_structured_medical_data,
+    parse_reference_range_bounds,
+)
 from app.services.pdf_export import generate_explanation_pdf
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -69,9 +77,35 @@ def _measurement_to_response(m: ExtractedMeasurement) -> ExtractedMeasurementRes
         ref_high=m.ref_high,
         abnormality_flag=m.abnormality_flag,
         report_flag_raw=m.report_flag_raw,
+        original_text=getattr(m, "original_text", None),
+        page_number=getattr(m, "page_number", 1) or 1,
+        verification_status=getattr(m, "verification_status", "needs_review") or "needs_review",
         confidence=m.confidence,
         is_uncertain=m.is_uncertain,
     )
+
+
+def _sections_to_response(raw_sections: Optional[list]) -> List[ExtractedSectionResponse]:
+    out: List[ExtractedSectionResponse] = []
+    for sec in (raw_sections or []):
+        if not isinstance(sec, dict):
+            continue
+        out.append(
+            ExtractedSectionResponse(
+                id=str(sec.get("id", "")),
+                section_key=str(sec.get("section_key", "findings")),
+                section_label=str(sec.get("section_label", "Findings")),
+                extracted_value=str(sec.get("extracted_value", "")),
+                original_text=str(sec.get("original_text", "")),
+                confidence=float(sec.get("confidence", 0.0)),
+                page_number=int(sec.get("page_number", 1) or 1),
+                verification_status=str(sec.get("verification_status", "needs_review")),
+                is_uncertain=bool(sec.get("is_uncertain", False)),
+                uncertainty_reason=sec.get("uncertainty_reason"),
+                clinical_terms=[str(t) for t in (sec.get("clinical_terms") or [])],
+            )
+        )
+    return out
 
 
 def _explanation_to_response(exp: ReportExplanation) -> ReportExplanationResponse:
@@ -82,11 +116,45 @@ def _explanation_to_response(exp: ReportExplanation) -> ReportExplanationRespons
         summary=exp.summary,
         key_takeaways=exp.key_takeaways,
         measurement_notes=exp.measurement_notes,
+        section_notes=getattr(exp, "section_notes", None) or [],
+        terminology_glossary=getattr(exp, "terminology_glossary", None) or [],
         questions_for_doctor=exp.questions_for_doctor,
         limitations_and_uncertainty=exp.limitations_and_uncertainty,
         disclaimer=exp.disclaimer,
         sources=exp.sources,
         created_at=exp.created_at.isoformat(),
+    )
+
+
+def _report_to_detail(
+    report: Report,
+    measurements: List[ExtractedMeasurement],
+    explanation: Optional[ReportExplanation],
+) -> MedicalReportDetail:
+    sections_resp = _sections_to_response(getattr(report, "structured_sections", None))
+    return MedicalReportDetail(
+        id=str(report.id),
+        title=report.title,
+        file_name=report.file_name,
+        file_type=report.file_type,
+        document_type=getattr(report, "document_type", "unknown") or "unknown",
+        report_category=getattr(report, "report_category", "other_clinical") or "other_clinical",
+        report_category_label=getattr(report, "report_category_label", None),
+        page_count=getattr(report, "page_count", 1) or 1,
+        report_date=report.report_date,
+        extraction_confidence=report.extraction_confidence,
+        extraction_status=report.extraction_status,
+        measurements_count=len(measurements),
+        sections_count=len(sections_resp),
+        has_explanation=explanation is not None,
+        created_at=report.created_at.isoformat(),
+        patient_label=report.patient_label,
+        raw_extracted_text=report.raw_extracted_text,
+        uncertainty_reasons=report.uncertainty_reasons,
+        document_metadata=getattr(report, "document_metadata", None) or {},
+        structured_sections=sections_resp,
+        measurements=[_measurement_to_response(m) for m in measurements],
+        explanation=_explanation_to_response(explanation) if explanation else None,
     )
 
 
@@ -105,16 +173,22 @@ def list_reports(
     for r in reports:
         m_count = db.query(ExtractedMeasurement).filter(ExtractedMeasurement.report_id == r.id).count()
         has_exp = db.query(ReportExplanation).filter(ReportExplanation.report_id == r.id).count() > 0
+        sections_list = getattr(r, "structured_sections", None) or []
         results.append(
             MedicalReportSummary(
                 id=str(r.id),
                 title=r.title,
                 file_name=r.file_name,
                 file_type=r.file_type,
+                document_type=getattr(r, "document_type", "unknown") or "unknown",
+                report_category=getattr(r, "report_category", "other_clinical") or "other_clinical",
+                report_category_label=getattr(r, "report_category_label", None),
+                page_count=getattr(r, "page_count", 1) or 1,
                 report_date=r.report_date,
                 extraction_confidence=r.extraction_confidence,
                 extraction_status=r.extraction_status,
                 measurements_count=m_count,
+                sections_count=len(sections_list),
                 has_explanation=has_exp,
                 created_at=r.created_at.isoformat(),
             )
@@ -135,8 +209,11 @@ async def upload_report(
     rate_limiter.check(f"upload:{current_user.id}", settings.rate_limit_uploads_per_hour)
 
     content = await file.read()
-    filename = file.filename or "report"
-    ext, mime_type = validate_uploaded_document(filename, content, settings)
+    filename = (file.filename or "").strip()
+    ext, mime_type = validate_uploaded_document(
+        filename, content, settings, content_type=file.content_type
+    )
+    safe_filename = (filename if "." in filename else f"{filename or 'report'}.{ext}")[:255]
 
     extraction_out = extract_document_text(ext, mime_type, content)
     if extraction_out.extracted_text.strip():
@@ -155,25 +232,37 @@ async def upload_report(
                 detail=f"This exact report already exists in your history ('{duplicate.title}').",
             )
 
+    clean_title = (title or safe_filename.rsplit(".", 1)[0] or "Medical Report").strip()[:255]
     structured = extract_structured_medical_data(
         extraction_out.extracted_text,
         extraction_out.ocr_confidence,
         extraction_out.warnings,
+        lines=extraction_out.lines,
+        title=clean_title,
     )
 
     report_id = uuid.uuid4()
     storage_path = f"{current_user.id}/{report_id}.{ext}"
     storage.upload_bytes(storage_path, content, mime_type)
 
-    clean_title = (title or filename.rsplit(".", 1)[0] or "Medical Report").strip()[:255]
     final_date = (report_date or "").strip() or structured.report_date
+    doc_meta = {
+        "extraction_method": extraction_out.extraction_method,
+        "pages": [p.to_dict() for p in extraction_out.pages_meta],
+        "clinical_metadata": structured.clinical_metadata,
+    }
+    sections_dicts = [sec.to_dict() for sec in structured.structured_sections]
 
     report = Report(
         id=report_id,
         user_id=current_user.id,
         title=clean_title,
-        file_name=filename[:255],
+        file_name=safe_filename,
         file_type=ext,
+        document_type=extraction_out.document_type,
+        report_category=structured.report_category,
+        report_category_label=structured.report_category_label,
+        page_count=extraction_out.page_count,
         storage_path=storage_path,
         file_size_bytes=len(content),
         report_date=final_date,
@@ -182,6 +271,8 @@ async def upload_report(
         extraction_confidence=structured.overall_confidence,
         extraction_status=structured.extraction_status,
         uncertainty_reasons=structured.uncertainty_reasons,
+        document_metadata=doc_meta,
+        structured_sections=sections_dicts,
     )
     db.add(report)
     db.flush()
@@ -201,6 +292,9 @@ async def upload_report(
             ref_high=cand.ref_high,
             abnormality_flag=cand.abnormality_flag,
             report_flag_raw=cand.report_flag_raw,
+            original_text=cand.original_text,
+            page_number=cand.page_number,
+            verification_status=cand.verification_status,
             confidence=cand.confidence,
             is_uncertain=cand.is_uncertain,
         )
@@ -212,23 +306,7 @@ async def upload_report(
     for m_row in created_measurements:
         db.refresh(m_row)
 
-    return MedicalReportDetail(
-        id=str(report.id),
-        title=report.title,
-        file_name=report.file_name,
-        file_type=report.file_type,
-        report_date=report.report_date,
-        extraction_confidence=report.extraction_confidence,
-        extraction_status=report.extraction_status,
-        measurements_count=len(created_measurements),
-        has_explanation=False,
-        created_at=report.created_at.isoformat(),
-        patient_label=report.patient_label,
-        raw_extracted_text=report.raw_extracted_text,
-        uncertainty_reasons=report.uncertainty_reasons,
-        measurements=[_measurement_to_response(m) for m in created_measurements],
-        explanation=None,
-    )
+    return _report_to_detail(report, created_measurements, None)
 
 
 @router.post("/compare", response_model=ComparisonResponse)
@@ -321,23 +399,121 @@ def get_report(
             .first()
         )
 
-    return MedicalReportDetail(
-        id=str(report.id),
-        title=report.title,
-        file_name=report.file_name,
-        file_type=report.file_type,
-        report_date=report.report_date,
-        extraction_confidence=report.extraction_confidence,
-        extraction_status=report.extraction_status,
-        measurements_count=len(measurements),
-        has_explanation=explanation is not None,
-        created_at=report.created_at.isoformat(),
-        patient_label=report.patient_label,
-        raw_extracted_text=report.raw_extracted_text,
-        uncertainty_reasons=report.uncertainty_reasons,
-        measurements=[_measurement_to_response(m) for m in measurements],
-        explanation=_explanation_to_response(explanation) if explanation else None,
+    return _report_to_detail(report, measurements, explanation)
+
+
+@router.patch("/{report_id}/fields", response_model=MedicalReportDetail)
+def verify_and_correct_report_fields(
+    report_id: str,
+    payload: VerifyReportFieldsRequest,
+    current_user: Profile = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    report = _get_owned_report(db, report_id, current_user.id)
+    measurements = (
+        db.query(ExtractedMeasurement)
+        .filter(ExtractedMeasurement.report_id == report.id)
+        .all()
     )
+
+    if payload.report_date is not None:
+        report.report_date = payload.report_date.strip() or None
+
+    # Update structured sections while preserving original_text verbatim
+    existing_sections = [dict(s) for s in (getattr(report, "structured_sections", None) or []) if isinstance(s, dict)]
+    sec_by_id = {str(s.get("id", "")): s for s in existing_sections}
+    for upd in payload.sections:
+        sec = sec_by_id.get(upd.id)
+        if not sec:
+            continue
+        cleaned_val = upd.extracted_value.strip()
+        changed = cleaned_val != str(sec.get("extracted_value", "")).strip()
+        sec["extracted_value"] = cleaned_val
+        if upd.confirm_verified or changed:
+            sec["verification_status"] = "user_corrected" if changed else "verified"
+            sec["is_uncertain"] = False
+            sec["uncertainty_reason"] = None
+            if changed:
+                sec["confidence"] = max(float(sec.get("confidence", 0.0)), 0.95)
+            else:
+                sec["confidence"] = max(float(sec.get("confidence", 0.0)), 0.90)
+    report.structured_sections = existing_sections
+
+    # Update measurements while preserving original_text verbatim
+    meas_by_id = {str(m.id): m for m in measurements}
+    for m_upd in payload.measurements:
+        m_row = meas_by_id.get(m_upd.id)
+        if not m_row:
+            continue
+        changed = False
+        if m_upd.test_name is not None and m_upd.test_name.strip() != m_row.test_name:
+            m_row.test_name = m_upd.test_name.strip()
+            m_row.canonical_name = canonicalize_test_name(m_row.test_name)
+            changed = True
+        if m_upd.measured_value_raw is not None and m_upd.measured_value_raw.strip() != m_row.measured_value_raw:
+            m_row.measured_value_raw = m_upd.measured_value_raw.strip()
+            m_row.measured_value_num = _to_float(m_row.measured_value_raw)
+            changed = True
+        if m_upd.unit is not None:
+            new_unit = m_upd.unit.strip() or None
+            if new_unit != m_row.unit:
+                m_row.unit = new_unit
+                changed = True
+        if m_upd.reference_range_raw is not None:
+            new_ref = m_upd.reference_range_raw.strip() or None
+            if new_ref != m_row.reference_range_raw:
+                m_row.reference_range_raw = new_ref
+                changed = True
+
+        ref_low, ref_high, op = parse_reference_range_bounds(m_row.reference_range_raw)
+        m_row.ref_low = ref_low
+        m_row.ref_high = ref_high
+        abn, missing_range = compute_abnormality_flag(m_row.measured_value_num, ref_low, ref_high, op)
+        m_row.abnormality_flag = abn
+
+        if m_upd.confirm_verified or changed:
+            m_row.verification_status = "user_corrected" if changed else "verified"
+            m_row.is_uncertain = missing_range
+            m_row.confidence = max(m_row.confidence, 0.95 if changed else 0.90)
+
+    # Recompute overall confidence and uncertainty status
+    remaining_uncertain = 0
+    conf_values: List[float] = []
+    if measurements:
+        for m in measurements:
+            conf_values.append(m.confidence)
+            if m.is_uncertain:
+                remaining_uncertain += 1
+    for sec in existing_sections:
+        conf_values.append(float(sec.get("confidence", 0.0)))
+        if sec.get("is_uncertain"):
+            remaining_uncertain += 1
+
+    if conf_values:
+        report.extraction_confidence = round(sum(conf_values) / len(conf_values), 3)
+        if remaining_uncertain == 0 and report.extraction_confidence >= 0.85:
+            report.extraction_status = "verified"
+        elif report.extraction_confidence >= 0.60:
+            report.extraction_status = "needs_review"
+        else:
+            report.extraction_status = "low_confidence"
+
+    if remaining_uncertain == 0:
+        report.uncertainty_reasons = [
+            r for r in (report.uncertainty_reasons or [])
+            if "low ocr confidence" not in r.lower() and "recognition artifacts" not in r.lower()
+        ]
+
+    # Clear cached AI explanations when findings are corrected so next explain uses verified data
+    if payload.sections or payload.measurements or payload.report_date is not None:
+        db.query(ReportExplanation).filter(ReportExplanation.report_id == report.id).delete()
+
+    db.commit()
+    db.refresh(report)
+    for m in measurements:
+        db.refresh(m)
+
+    return _report_to_detail(report, measurements, None)
 
 
 @router.get("/{report_id}/file")
@@ -399,6 +575,8 @@ def explain_report(
         summary=generated["summary"],
         key_takeaways=generated["key_takeaways"],
         measurement_notes=generated["measurement_notes"],
+        section_notes=generated.get("section_notes", []),
+        terminology_glossary=generated.get("terminology_glossary", []),
         questions_for_doctor=generated["questions_for_doctor"],
         limitations_and_uncertainty=generated["limitations_and_uncertainty"],
         disclaimer=generated["disclaimer"],
@@ -449,7 +627,32 @@ def explain_term(
             .first()
         )
 
-    return generate_explain_anything(payload.term, measurement, report, payload.language, llm)
+    matched_section = None
+    if not measurement:
+        sections = getattr(report, "structured_sections", None) or []
+        if payload.section_id:
+            matched_section = next(
+                (s for s in sections if isinstance(s, dict) and str(s.get("id")) == payload.section_id),
+                None,
+            )
+        if not matched_section:
+            term_l = payload.term.lower()
+            matched_section = next(
+                (
+                    s
+                    for s in sections
+                    if isinstance(s, dict)
+                    and (
+                        term_l in str(s.get("section_label", "")).lower()
+                        or term_l in str(s.get("extracted_value", "")).lower()
+                    )
+                ),
+                None,
+            )
+
+    return generate_explain_anything(
+        payload.term, measurement, report, payload.language, llm, section=matched_section
+    )
 
 
 @router.get("/{report_id}/export-pdf")

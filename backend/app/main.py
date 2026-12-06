@@ -6,13 +6,14 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import auth, chat, health, profile, reports, trends, voice
 from app.core.config import get_settings
-from app.db.base import Base, engine
+from app.db.base import Base, engine, ensure_schema_columns
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Ensure local/initial tables exist cleanly if running against fresh SQLite or PostgreSQL
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns(engine)
     yield
 
 
