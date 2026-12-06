@@ -8,8 +8,8 @@ export const LegalPrivacyPage: React.FC = () => {
   const { t } = useLanguage();
 
   return (
-    <AppShell>
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
+    <AppShell headerTitle={t.nav.privacy}>
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <div className="space-y-2">
           <h1 className="text-3xl font-extrabold text-ink-primary">{t.nav.privacy}</h1>
           <p className="text-sm text-ink-secondary">{t.brand.tagline}</p>
@@ -19,9 +19,11 @@ export const LegalPrivacyPage: React.FC = () => {
           {t.brand.disclaimerBanner}
         </Alert>
 
-        <Card className="space-y-4 text-sm text-ink-secondary leading-relaxed">
+        <Card className="space-y-4 text-sm leading-relaxed text-ink-secondary">
           <div className="flex items-center gap-2 text-base font-bold text-ink-primary">
-            <Lock className="h-5 w-5 text-teal-deep" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            </span>
             <h2>Data Protection & Access Control</h2>
           </div>
           <p>
@@ -35,9 +37,11 @@ export const LegalPrivacyPage: React.FC = () => {
           </p>
         </Card>
 
-        <Card className="space-y-4 text-sm text-ink-secondary leading-relaxed">
+        <Card className="space-y-4 text-sm leading-relaxed text-ink-secondary">
           <div className="flex items-center gap-2 text-base font-bold text-ink-primary">
-            <ShieldCheck className="h-5 w-5 text-teal-deep" aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
             <h2>Responsible Medical AI Commitments</h2>
           </div>
           <ul className="list-disc space-y-2 ps-5">

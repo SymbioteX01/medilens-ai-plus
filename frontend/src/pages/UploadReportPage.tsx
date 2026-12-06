@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   Camera,
   CheckCircle2,
   FileText,
@@ -8,12 +9,14 @@ import {
   Loader2,
   ShieldCheck,
   Smartphone,
+  UploadCloud,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest, ApiError } from '../services/apiClient';
 import type { MedicalReportDetail } from '../types/api';
 import { AppShell } from '../components/layout/AppShell';
-import { Alert, Badge, Button, Card, Input } from '../components/ui/Primitives';
+import { Alert, Badge, Button, Card, Input, ProgressBar } from '../components/ui/Primitives';
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 const ALLOWED_MIME_TYPES = new Set([
@@ -106,6 +109,13 @@ export const UploadReportPage: React.FC = () => {
     };
   }, [previewThumbUrl]);
 
+  const clearSelectedFile = () => {
+    if (previewThumbUrl) URL.revokeObjectURL(previewThumbUrl);
+    setFile(null);
+    setFileKind(null);
+    setPreviewThumbUrl(null);
+  };
+
   const validateAndSetFile = (candidate: File | undefined | null) => {
     setError(null);
     if (!candidate) return;
@@ -113,26 +123,19 @@ export const UploadReportPage: React.FC = () => {
     const check = isAllowedCandidate(candidate);
     if (!check.ok) {
       setError(check.errorReason || t.upload.errInvalidType);
-      setFile(null);
-      setFileKind(null);
-      if (previewThumbUrl) {
-        URL.revokeObjectURL(previewThumbUrl);
-        setPreviewThumbUrl(null);
-      }
+      clearSelectedFile();
       return;
     }
 
     if (candidate.size === 0) {
       setError('The selected file is empty (0 bytes). Please choose a valid report file or retake the photo.');
-      setFile(null);
-      setFileKind(null);
+      clearSelectedFile();
       return;
     }
 
     if (candidate.size > MAX_BYTES) {
       setError(t.upload.errTooLarge);
-      setFile(null);
-      setFileKind(null);
+      clearSelectedFile();
       return;
     }
 
@@ -202,13 +205,27 @@ export const UploadReportPage: React.FC = () => {
     extracting: 3,
     done: 4,
   };
+  const stageProgress: Record<UploadStage, number> = {
+    idle: 0,
+    validating: 28,
+    ocr: 65,
+    extracting: 90,
+    done: 100,
+  };
 
   return (
-    <AppShell>
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6">
+    <AppShell headerTitle={t.upload.title}>
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <div className="space-y-2">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-brand hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            <span>{t.common.back}</span>
+          </Link>
           <h1 className="text-2xl font-extrabold text-ink-primary sm:text-3xl">{t.upload.title}</h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">{t.upload.subtitle}</p>
+          <p className="text-sm text-ink-secondary">{t.upload.subtitle}</p>
         </div>
 
         <Card padding="lg">
@@ -219,6 +236,7 @@ export const UploadReportPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Dropzone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -230,10 +248,10 @@ export const UploadReportPage: React.FC = () => {
                 setDragActive(false);
                 validateAndSetFile(e.dataTransfer.files?.[0]);
               }}
-              className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
+              className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-8 text-center transition-all sm:px-8 sm:py-10 ${
                 dragActive
-                  ? 'border-teal-deep bg-teal-tint/60'
-                  : 'border-[#CFC7B5] bg-ivory-soft/50 hover:border-teal-deep/60'
+                  ? 'border-emerald-brand bg-mint-soft/75'
+                  : 'border-[#C9D5CE] bg-ivory-paper hover:border-emerald-brand/60'
               }`}
             >
               <input
@@ -260,26 +278,37 @@ export const UploadReportPage: React.FC = () => {
                 className="sr-only"
               />
 
+              {file && (
+                <button
+                  type="button"
+                  onClick={clearSelectedFile}
+                  className="absolute end-3 top-3 rounded-full border border-[#E3E6E1] bg-white p-1.5 text-ink-muted hover:bg-ivory-soft hover:text-ink-primary"
+                  aria-label="Remove selected file"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+
               {previewThumbUrl ? (
                 <img
                   src={previewThumbUrl}
                   alt="Selected medical report preview"
-                  className="mb-3 max-h-40 rounded-xl border border-[#DFD8C8] object-contain shadow-sm"
+                  className="mb-4 max-h-44 rounded-xl border border-[#E3E6E1] object-contain shadow-sm"
                 />
               ) : (
-                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-tint text-teal-deep">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-mint-soft text-emerald-brand">
                   {fileKind === 'pdf' ? (
-                    <FileText className="h-7 w-7" aria-hidden="true" />
+                    <FileText className="h-8 w-8" aria-hidden="true" />
                   ) : (
-                    <FileUp className="h-7 w-7" aria-hidden="true" />
+                    <UploadCloud className="h-8 w-8" aria-hidden="true" />
                   )}
                 </div>
               )}
 
-              <p className="text-base font-bold text-ink-primary">
+              <p className="max-w-md break-words text-base font-extrabold text-ink-primary">
                 {file ? file.name : t.upload.dropTitle}
               </p>
-              <p className="mt-1 text-xs text-ink-muted">
+              <p className="mt-1 text-xs text-ink-muted tabular-nums">
                 {file
                   ? `${Math.max(0.01, file.size / 1024 / 1024).toFixed(2)} MB • ${
                       fileKind === 'pdf' ? 'PDF Document' : 'Image Photo'
@@ -287,22 +316,24 @@ export const UploadReportPage: React.FC = () => {
                   : `${t.upload.dropHint} (${t.upload.supportedFormats})`}
               </p>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="mt-5 grid w-full max-w-md gap-3 sm:grid-cols-2">
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
+                  variant="soft"
+                  size="md"
                   icon={<FileUp className="h-4 w-4" />}
                   onClick={() => fileInputRef.current?.click()}
+                  className="w-full"
                 >
                   Choose PDF or Image
                 </Button>
                 <Button
                   type="button"
-                  variant="secondary"
-                  size="sm"
-                  icon={<Camera className="h-4 w-4" />}
+                  variant="outline"
+                  size="md"
+                  icon={<Camera className="h-4 w-4 text-emerald-brand" />}
                   onClick={() => cameraInputRef.current?.click()}
+                  className="w-full"
                 >
                   Take Photo (Mobile / Tablet)
                 </Button>
@@ -312,7 +343,7 @@ export const UploadReportPage: React.FC = () => {
             {uploading && (
               <div
                 aria-live="polite"
-                className="rounded-2xl border border-teal-deep/25 bg-teal-tint/40 p-4 space-y-2.5"
+                className="space-y-3 rounded-2xl border border-mint-border bg-mint-soft/55 p-4 sm:p-5"
               >
                 <div className="flex items-center justify-between text-xs font-bold text-teal-deep">
                   <span>Processing Medical Report</span>
@@ -324,6 +355,7 @@ export const UploadReportPage: React.FC = () => {
                       : 'Step 3/3'}
                   </Badge>
                 </div>
+                <ProgressBar value={stageProgress[stage]} />
                 <ul className="space-y-2 text-xs">
                   {stageSteps.map((step) => {
                     const current = stageOrder[stage];
@@ -333,11 +365,11 @@ export const UploadReportPage: React.FC = () => {
                     return (
                       <li key={step.key} className="flex items-center gap-2 text-ink-secondary">
                         {isDone ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-deep" aria-hidden="true" />
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
                         ) : isActive ? (
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-teal-deep" aria-hidden="true" />
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-brand" aria-hidden="true" />
                         ) : (
-                          <span className="h-4 w-4 shrink-0 rounded-full border border-[#CFC7B5]" />
+                          <span className="h-4 w-4 shrink-0 rounded-full border border-[#CFD6CF] bg-white" />
                         )}
                         <span className={isActive ? 'font-bold text-ink-primary' : ''}>
                           {step.label}
@@ -365,32 +397,35 @@ export const UploadReportPage: React.FC = () => {
               />
             </div>
 
-            <div className="rounded-2xl border border-[#E5DFD2] bg-ivory-soft/70 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-teal-deep">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>Upload Guidance (PDFs, Scans & Mobile Photos)</span>
-              </div>
-              <ul className="space-y-1.5 text-xs text-ink-secondary">
-                {[t.upload.guidance1, t.upload.guidance2, t.upload.guidance3].map((g, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-deep" aria-hidden="true" />
-                    <span>{g}</span>
-                  </li>
-                ))}
-                <li className="flex items-start gap-2">
-                  <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-deep" aria-hidden="true" />
-                  <span>
-                    Supports digital PDFs, scanned/photographed PDFs, endoscopy/imaging reports, and direct Android/mobile JPG or PNG photos.
-                  </span>
-                </li>
-              </ul>
-            </div>
-
             <Button type="submit" size="lg" loading={uploading} disabled={!file} className="w-full">
               {uploading ? t.upload.uploading : t.upload.uploadBtn}
             </Button>
           </form>
         </Card>
+
+        {/* 3 Clean Guidance / Trust Cards (Matching Reference Layout) */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex items-start gap-3 rounded-2xl border border-[#E3E6E1] bg-white p-4 shadow-card">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+              <Camera className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <p className="text-xs leading-relaxed text-ink-secondary">{t.upload.guidance1}</p>
+          </div>
+          <div className="flex items-start gap-3 rounded-2xl border border-[#E3E6E1] bg-white p-4 shadow-card">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              {t.upload.guidance2} Supports lab reports, endoscopy, X-ray, CT, MRI & Android photos.
+            </p>
+          </div>
+          <div className="flex items-start gap-3 rounded-2xl border border-[#E3E6E1] bg-white p-4 shadow-card">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <p className="text-xs leading-relaxed text-ink-secondary">{t.upload.guidance3}</p>
+          </div>
+        </div>
       </div>
     </AppShell>
   );

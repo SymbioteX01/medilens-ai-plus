@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe } from 'lucide-react';
+import { ChevronDown, Globe } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, type LanguageCode } from '../../i18n';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -27,15 +27,15 @@ export const LanguageSelector: React.FC<{
   return (
     <div className="relative inline-flex items-center">
       <Globe
-        className="pointer-events-none absolute start-3 h-4 w-4 text-teal-deep"
+        className="pointer-events-none absolute start-3 h-4 w-4 text-emerald-brand"
         aria-hidden="true"
       />
       <select
         aria-label="Select preferred language"
         value={language}
         onChange={handleChange}
-        className={`appearance-none rounded-xl border border-[#D7D0C0] bg-white py-2 ps-9 pe-8 text-sm font-semibold text-ink-primary shadow-sm transition-colors hover:border-teal-deep focus:border-teal-deep focus:outline-none focus:ring-2 focus:ring-teal-deep/15 ${
-          compact ? 'max-w-[148px]' : 'min-w-[172px]'
+        className={`min-h-[38px] appearance-none rounded-full border border-[#CFD6CF] bg-white py-1.5 ps-9 pe-8 text-xs sm:text-sm font-semibold text-ink-primary shadow-sm transition-colors hover:border-emerald-brand focus:border-emerald-brand focus:outline-none focus:ring-2 focus:ring-emerald-brand/15 ${
+          compact ? 'max-w-[146px] sm:max-w-[168px]' : 'min-w-[180px]'
         }`}
       >
         {SUPPORTED_LANGUAGES.map((item) => (
@@ -44,12 +44,10 @@ export const LanguageSelector: React.FC<{
           </option>
         ))}
       </select>
-      <span
-        className="pointer-events-none absolute end-2.5 text-xs text-ink-muted"
+      <ChevronDown
+        className="pointer-events-none absolute end-2.5 h-3.5 w-3.5 text-ink-muted"
         aria-hidden="true"
-      >
-        ▾
-      </span>
+      />
     </div>
   );
 };

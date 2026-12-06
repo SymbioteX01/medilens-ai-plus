@@ -13,7 +13,7 @@ import type {
   TimelineReportItem,
   TrendCompareResponse,
 } from '../../types/api';
-import { Alert, Badge, Button, Card, EmptyState, Skeleton } from '../ui/Primitives';
+import { Alert, Badge, Button, Card, EmptyState, Select, Skeleton } from '../ui/Primitives';
 
 interface ReportComparisonSectionProps {
   reports: TimelineReportItem[];
@@ -43,8 +43,10 @@ const DirectionBadge: React.FC<{ row: BiomarkerComparisonRow; unavailableLabel: 
     return (
       <Badge tone="saffron">
         <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        +{row.absolute_difference} {row.comparison_unit}
-        {row.percent_difference !== null ? ` (+${row.percent_difference}%)` : ''}
+        <span className="tabular-nums">
+          +{row.absolute_difference} {row.comparison_unit}
+          {row.percent_difference !== null ? ` (+${row.percent_difference}%)` : ''}
+        </span>
       </Badge>
     );
   }
@@ -52,14 +54,17 @@ const DirectionBadge: React.FC<{ row: BiomarkerComparisonRow; unavailableLabel: 
     return (
       <Badge tone="teal">
         <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-        {row.absolute_difference} {row.comparison_unit}
-        {row.percent_difference !== null ? ` (${row.percent_difference}%)` : ''}
+        <span className="tabular-nums">
+          {row.absolute_difference} {row.comparison_unit}
+          {row.percent_difference !== null ? ` (${row.percent_difference}%)` : ''}
+        </span>
       </Badge>
     );
   }
   return (
     <Badge tone="sage">
-      <Minus className="h-3.5 w-3.5" aria-hidden="true" />0 {row.comparison_unit} (0%)
+      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="tabular-nums">0 {row.comparison_unit} (0%)</span>
     </Badge>
   );
 };
@@ -98,41 +103,31 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <div>
-            <label htmlFor="compare-report-a" className="mb-1 block text-xs font-bold text-ink-muted">
-              {t.trends.firstReport}
-            </label>
-            <select
-              id="compare-report-a"
-              value={reportIdA}
-              onChange={(e) => onChangeReportA(e.target.value)}
-              className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3 py-2.5 text-sm font-semibold text-ink-primary focus:border-teal-deep focus:outline-none focus:ring-2 focus:ring-teal-deep/15"
-            >
-              {reports.map((rep) => (
-                <option key={rep.id} value={rep.id}>
-                  {rep.title} ({rep.has_report_date ? rep.report_date_iso : rep.effective_date_iso})
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            id="compare-report-a"
+            label={t.trends.firstReport}
+            value={reportIdA}
+            onChange={(e) => onChangeReportA(e.target.value)}
+          >
+            {reports.map((rep) => (
+              <option key={rep.id} value={rep.id}>
+                {rep.title} ({rep.has_report_date ? rep.report_date_iso : rep.effective_date_iso})
+              </option>
+            ))}
+          </Select>
 
-          <div>
-            <label htmlFor="compare-report-b" className="mb-1 block text-xs font-bold text-ink-muted">
-              {t.trends.secondReport}
-            </label>
-            <select
-              id="compare-report-b"
-              value={reportIdB}
-              onChange={(e) => onChangeReportB(e.target.value)}
-              className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3 py-2.5 text-sm font-semibold text-ink-primary focus:border-teal-deep focus:outline-none focus:ring-2 focus:ring-teal-deep/15"
-            >
-              {reports.map((rep) => (
-                <option key={rep.id} value={rep.id}>
-                  {rep.title} ({rep.has_report_date ? rep.report_date_iso : rep.effective_date_iso})
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            id="compare-report-b"
+            label={t.trends.secondReport}
+            value={reportIdB}
+            onChange={(e) => onChangeReportB(e.target.value)}
+          >
+            {reports.map((rep) => (
+              <option key={rep.id} value={rep.id}>
+                {rep.title} ({rep.has_report_date ? rep.report_date_iso : rep.effective_date_iso})
+              </option>
+            ))}
+          </Select>
 
           <Button
             variant="primary"
@@ -164,28 +159,28 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
         <Card className="space-y-5">
           {/* Chronological Report Header */}
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-[#E5DFD2] bg-ivory-soft/45 p-3.5">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-ivory-paper p-4">
               <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
                 {t.trends.earlierReport}
               </p>
               <p className="mt-1 text-sm font-extrabold text-ink-primary">
                 {comparison.earlier_report.title}
               </p>
-              <p className="text-xs text-ink-secondary">
+              <p className="text-xs text-ink-secondary tabular-nums">
                 {comparison.earlier_report.report_type} •{' '}
                 {comparison.earlier_report.has_report_date
                   ? comparison.earlier_report.report_date_iso
                   : `${comparison.earlier_report.effective_date_iso} (${t.trends.dateMissing})`}
               </p>
             </div>
-            <div className="rounded-xl border border-teal-deep/25 bg-teal-tint/35 p-3.5">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-teal-deep">
+            <div className="rounded-2xl border border-mint-border bg-mint-soft/55 p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-brand">
                 {t.trends.laterReport}
               </p>
               <p className="mt-1 text-sm font-extrabold text-ink-primary">
                 {comparison.later_report.title}
               </p>
-              <p className="text-xs text-ink-secondary">
+              <p className="text-xs text-ink-secondary tabular-nums">
                 {comparison.later_report.report_type} •{' '}
                 {comparison.later_report.has_report_date
                   ? comparison.later_report.report_date_iso
@@ -222,26 +217,26 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-[#E5DFD2]">
+              <div className="overflow-x-auto rounded-2xl border border-[#E3E6E1]">
                 <table className="w-full text-xs">
-                  <thead className="bg-ivory-soft/75 text-ink-muted">
-                    <tr className="border-b border-[#E5DFD2]">
-                      <th className="px-3 py-2.5 text-start">Biomarker</th>
-                      <th className="px-3 py-2.5 text-start">{t.trends.earlierReport}</th>
-                      <th className="px-3 py-2.5 text-start">{t.trends.laterReport}</th>
-                      <th className="px-3 py-2.5 text-start">
+                  <thead className="bg-ivory-paper text-ink-muted">
+                    <tr className="border-b border-[#E3E6E1]">
+                      <th className="px-3.5 py-3 text-start font-bold">Biomarker</th>
+                      <th className="px-3.5 py-3 text-start font-bold">{t.trends.earlierReport}</th>
+                      <th className="px-3.5 py-3 text-start font-bold">{t.trends.laterReport}</th>
+                      <th className="px-3.5 py-3 text-start font-bold">
                         {t.trends.absoluteDiff} / {t.trends.percentDiff}
                       </th>
-                      <th className="px-3 py-2.5 text-start">Clinical & Unit Notes</th>
+                      <th className="px-3.5 py-3 text-start font-bold">Clinical & Unit Notes</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="bg-white">
                     {comparison.common_biomarkers.map((row) => (
                       <tr
                         key={row.canonical_name}
-                        className="border-b border-[#F2EDE2] align-top last:border-0"
+                        className="border-b border-[#ECEFEA] align-top last:border-0"
                       >
-                        <td className="px-3 py-3 font-bold text-ink-primary">
+                        <td className="px-3.5 py-3 font-bold text-ink-primary">
                           <div>{row.display_name}</div>
                           {row.conversion_applied && (
                             <Badge tone="teal" className="mt-1">
@@ -249,7 +244,7 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
                             </Badge>
                           )}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3.5 py-3 tabular-nums">
                           <p className="font-bold text-ink-primary">
                             {row.earlier_value_raw} {row.earlier_unit || ''}
                           </p>
@@ -257,12 +252,12 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
                             Ref: {row.earlier_reference_range || '—'}
                           </p>
                           {row.conversion_applied && row.earlier_converted_num !== null && (
-                            <p className="text-[11px] font-medium text-teal-deep">
+                            <p className="text-[11px] font-medium text-emerald-brand">
                               ≈ {row.earlier_converted_num} {row.comparison_unit}
                             </p>
                           )}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3.5 py-3 tabular-nums">
                           <p className="font-bold text-ink-primary">
                             {row.later_value_raw} {row.later_unit || ''}
                           </p>
@@ -270,7 +265,7 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
                             Ref: {row.later_reference_range || '—'}
                           </p>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3.5 py-3">
                           <DirectionBadge
                             row={row}
                             unavailableLabel={t.trends.comparisonUnavailable}
@@ -281,14 +276,14 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
                             </p>
                           )}
                         </td>
-                        <td className="px-3 py-3 space-y-1 text-[11px] text-ink-secondary">
+                        <td className="space-y-1 px-3.5 py-3 text-[11px] text-ink-secondary">
                           {row.availability_reason && (
                             <p className="font-semibold text-terracotta-dark">
                               {row.availability_reason}
                             </p>
                           )}
                           {row.conversion_note && (
-                            <p className="text-teal-deep">{row.conversion_note}</p>
+                            <p className="text-emerald-brand">{row.conversion_note}</p>
                           )}
                           {row.reference_ranges_differ && (
                             <p className="flex items-center gap-1 font-medium text-saffron-dark">
@@ -310,7 +305,7 @@ export const ReportComparisonSection: React.FC<ReportComparisonSectionProps> = (
 
           {(comparison.earlier_only_biomarkers.length > 0 ||
             comparison.later_only_biomarkers.length > 0) && (
-            <div className="grid gap-4 border-t border-[#EFEAE0] pt-4 sm:grid-cols-2">
+            <div className="grid gap-4 border-t border-[#ECEFEA] pt-4 sm:grid-cols-2">
               {comparison.earlier_only_biomarkers.length > 0 && (
                 <div>
                   <p className="mb-1.5 text-xs font-bold text-ink-muted">

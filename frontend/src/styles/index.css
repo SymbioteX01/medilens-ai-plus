@@ -16,22 +16,53 @@
       'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi',
       'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Arabic', system-ui, sans-serif;
     line-height: 1.6;
+    color: var(--color-ink-primary);
+    background-color: var(--color-ivory-paper);
     overflow-x: hidden;
   }
 
   /* Ensure proper Indic & Urdu script line heights and wrapping */
-  [lang='ur'] {
+  [lang='ur'],
+  [dir='rtl'] {
     line-height: 1.85;
   }
 
+  [lang='hi'],
+  [lang='mr'],
+  [lang='bn'],
+  [lang='as'],
+  [lang='gu'],
+  [lang='kn'],
+  [lang='ml'],
+  [lang='or'],
+  [lang='pa'],
+  [lang='ta'],
+  [lang='te'] {
+    line-height: 1.72;
+  }
+
   :focus-visible {
-    outline: 2px solid #0B625B;
+    outline: 2px solid #087F5B;
     outline-offset: 2px;
   }
 }
 
-/* Subtle Indian geometric jaali-inspired border accent (used sparingly) */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle warm ivory dot pattern for hero/auth backdrops */
 .jaali-subtle-bg {
-  background-image: radial-gradient(rgba(11, 98, 91, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(rgba(11, 98, 91, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Soft mint hero card backdrop */
+.mint-hero-surface {
+  background: linear-gradient(135deg, #E5F5EE 0%, #F1FAF5 60%, #FFFFFF 100%);
+}
+
+/* Clean warm AI explanation card surface */
+.ai-simple-surface {
+  background: linear-gradient(180deg, #FEFBF2 0%, #FDF8EB 100%);
 }

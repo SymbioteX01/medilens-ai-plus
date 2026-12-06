@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, UserPlus } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { SUPPORTED_LANGUAGES, type LanguageCode } from '../i18n';
 import { ApiError } from '../services/apiClient';
 import { AppShell } from '../components/layout/AppShell';
-import { Alert, Button, Card, Input } from '../components/ui/Primitives';
+import { Alert, Badge, Button, Card, Input, Select } from '../components/ui/Primitives';
+import { MediLensLogo } from '../components/illustrations/IndianHealthIllustrations';
 
 function evaluateStrength(pw: string): 'weak' | 'fair' | 'strong' {
   if (pw.length < 8) return 'weak';
@@ -85,11 +86,34 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <AppShell>
-      <div className="mx-auto flex max-w-lg flex-col justify-center px-4 py-10 sm:py-14">
-        <Card padding="lg">
+    <AppShell variant="public">
+      <div className="mx-auto grid max-w-5xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_480px] lg:py-14">
+        <div className="hidden space-y-6 rounded-3xl border border-mint-border bg-mint-soft/60 p-8 lg:block">
+          <MediLensLogo />
+          <div className="space-y-2">
+            <Badge tone="teal">13 Languages • India</Badge>
+            <h2 className="text-2xl font-extrabold text-ink-primary">{t.landing.languagesTitle}</h2>
+            <p className="text-sm leading-relaxed text-ink-secondary">{t.landing.safetySubtitle}</p>
+          </div>
+          <ul className="space-y-3 text-sm text-ink-primary">
+            {[t.landing.safetyPoint1, t.landing.safetyPoint2, t.landing.safetyPoint3].map(
+              (item, idx) => (
+                <li key={idx} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ),
+            )}
+          </ul>
+          <div className="flex items-center gap-2 rounded-2xl border border-[#E3E6E1] bg-white/90 p-3.5 text-xs text-ink-secondary">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+            <span>{t.dashboard.privacyCardDesc}</span>
+          </div>
+        </div>
+
+        <Card padding="lg" className="mx-auto w-full max-w-lg">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-tint text-teal-deep">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-mint-soft text-emerald-brand">
               <UserPlus className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-extrabold text-ink-primary">{t.auth.createAccount}</h1>
@@ -115,121 +139,113 @@ export const RegisterPage: React.FC = () => {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <Input
-              label={t.auth.fullName}
-              type="text"
-              name="fullName"
-              autoComplete="name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Aarav Sharma"
-              required
-            />
+              <Input
+                label={t.auth.fullName}
+                type="text"
+                name="fullName"
+                autoComplete="name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Aarav Sharma"
+                required
+              />
 
-            <Input
-              label={t.auth.email}
-              type="email"
-              name="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              required
-            />
+              <Input
+                label={t.auth.email}
+                type="email"
+                name="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                required
+              />
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="reg-language"
-                className="block text-sm font-semibold text-ink-primary"
-              >
-                {t.dashboard.preferredLanguage}
-              </label>
-              <select
+              <Select
                 id="reg-language"
+                label={t.dashboard.preferredLanguage}
                 value={selectedLang}
                 onChange={(e) => {
                   const code = e.target.value as LanguageCode;
                   setSelectedLang(code);
                   setLanguage(code);
                 }}
-                className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3.5 py-2.5 text-sm font-medium text-ink-primary focus:border-teal-deep focus:outline-none focus:ring-2 focus:ring-teal-deep/15"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
                     {l.nativeName} — {l.englishName}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
 
-            <div className="space-y-2">
-              <Input
-                label={t.auth.password}
-                type={showPassword ? 'text' : 'password'}
-                name="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    className="rounded-md p-1 text-ink-muted hover:text-ink-primary"
-                    aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                }
-              />
-              {password.length > 0 && (
-                <div className="space-y-1">
-                  <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
-                    <div
-                      className={`h-1.5 rounded-full ${
-                        strength === 'weak'
-                          ? 'bg-terracotta'
-                          : strength === 'fair'
-                          ? 'bg-saffron'
-                          : 'bg-teal-deep'
-                      }`}
-                    />
-                    <div
-                      className={`h-1.5 rounded-full ${
-                        strength === 'fair'
-                          ? 'bg-saffron'
-                          : strength === 'strong'
-                          ? 'bg-teal-deep'
-                          : 'bg-ivory-warm'
-                      }`}
-                    />
-                    <div
-                      className={`h-1.5 rounded-full ${
-                        strength === 'strong' ? 'bg-teal-deep' : 'bg-ivory-warm'
-                      }`}
-                    />
+              <div className="space-y-2">
+                <Input
+                  label={t.auth.password}
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  rightElement={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      className="rounded-md p-1 text-ink-muted hover:text-ink-primary"
+                      aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  }
+                />
+                {password.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+                      <div
+                        className={`h-1.5 rounded-full ${
+                          strength === 'weak'
+                            ? 'bg-terracotta'
+                            : strength === 'fair'
+                            ? 'bg-saffron'
+                            : 'bg-emerald-brand'
+                        }`}
+                      />
+                      <div
+                        className={`h-1.5 rounded-full ${
+                          strength === 'fair'
+                            ? 'bg-saffron'
+                            : strength === 'strong'
+                            ? 'bg-emerald-brand'
+                            : 'bg-ivory-warm'
+                        }`}
+                      />
+                      <div
+                        className={`h-1.5 rounded-full ${
+                          strength === 'strong' ? 'bg-emerald-brand' : 'bg-ivory-warm'
+                        }`}
+                      />
+                    </div>
+                    <p className="text-xs text-ink-secondary">
+                      <span className="font-semibold">{t.auth.passwordStrengthLabel}: </span>
+                      {strength === 'weak'
+                        ? t.auth.strengthWeak
+                        : strength === 'fair'
+                        ? t.auth.strengthFair
+                        : t.auth.strengthStrong}
+                    </p>
                   </div>
-                  <p className="text-xs text-ink-secondary">
-                    <span className="font-semibold">{t.auth.passwordStrengthLabel}: </span>
-                    {strength === 'weak'
-                      ? t.auth.strengthWeak
-                      : strength === 'fair'
-                      ? t.auth.strengthFair
-                      : t.auth.strengthStrong}
-                  </p>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
 
-            <Input
-              label={t.auth.confirmPassword}
-              type={showPassword ? 'text' : 'password'}
-              name="confirmPassword"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
+              <Input
+                label={t.auth.confirmPassword}
+                type={showPassword ? 'text' : 'password'}
+                name="confirmPassword"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
 
               <Button type="submit" loading={submitting} className="w-full" size="lg">
                 {t.auth.signUpBtn}
@@ -239,7 +255,7 @@ export const RegisterPage: React.FC = () => {
 
           <p className="mt-6 text-center text-sm text-ink-secondary">
             {t.auth.haveAccount}{' '}
-            <Link to="/login" className="font-bold text-teal-deep hover:underline">
+            <Link to="/login" className="font-bold text-emerald-brand hover:underline">
               {t.auth.signInBtn}
             </Link>
           </p>

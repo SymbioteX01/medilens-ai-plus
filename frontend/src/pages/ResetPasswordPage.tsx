@@ -222,11 +222,11 @@ export const ResetPasswordPage: React.FC = () => {
   };
 
   return (
-    <AppShell>
+    <AppShell variant="public">
       <div className="mx-auto max-w-md px-4 py-12 sm:py-16">
         <Card padding="lg">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-tint text-teal-deep">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-mint-soft text-emerald-brand">
               <ShieldCheck className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-extrabold text-ink-primary">{t.auth.resetPassword}</h1>
@@ -238,7 +238,7 @@ export const ResetPasswordPage: React.FC = () => {
               className="flex flex-col items-center gap-3 py-6 text-sm text-ink-secondary"
               role="status"
             >
-              <Loader2 className="h-6 w-6 animate-spin text-teal-deep" aria-hidden="true" />
+              <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" aria-hidden="true" />
               <p>{t.common.loading}</p>
             </div>
           )}
@@ -263,7 +263,7 @@ export const ResetPasswordPage: React.FC = () => {
                 </Button>
               </Link>
               <p className="text-center text-sm">
-                <Link to="/login" className="font-semibold text-teal-deep hover:underline">
+                <Link to="/login" className="font-semibold text-emerald-brand hover:underline">
                   {t.auth.signInBtn}
                 </Link>
               </p>

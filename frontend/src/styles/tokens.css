@@ -1,28 +1,44 @@
 :root {
-  /* Brand & Cultural Palette */
+  /* Brand & Healthcare Palette */
   --color-teal-deep: #0B625B;
   --color-teal-hover: #084D47;
-  --color-teal-tint: #E6F1EF;
-  --color-ivory-warm: #E9E2D3;
-  --color-ivory-soft: #F5F1E8;
-  --color-ivory-paper: #FBF9F4;
-  --color-saffron: #E99A36;
-  --color-saffron-soft: #FDF3E4;
-  --color-sage-soft: #B9D8CF;
-  --color-terracotta: #A95F4C;
-  --color-terracotta-soft: #F8ECE9;
+  --color-emerald-primary: #087F5B;
+  --color-emerald-hover: #066B4C;
+  --color-teal-tint: #E5F5EE;
+  --color-mint-soft: #E5F5EE;
+  --color-mint-border: #BEE3D3;
 
-  /* Typography & Neutral Hierarchy */
-  --color-ink-primary: #162422;
-  --color-ink-secondary: #455754;
-  --color-ink-muted: #6E7E7B;
-  --color-border-subtle: #DFD8C8;
+  /* Warm Ivory Canvas & Surfaces */
+  --color-ivory-paper: #F8F7F2;
+  --color-ivory-soft: #F2EFE6;
+  --color-ivory-warm: #E7E2D5;
   --color-surface-white: #FFFFFF;
 
-  /* Radii & Spacing */
+  /* Subtle Saffron & Clinical Status Accents */
+  --color-saffron: #F2B84B;
+  --color-saffron-soft: #FEF7E7;
+  --color-saffron-dark: #A66E0E;
+  --color-sage-soft: #CBEAD9;
+  --color-sage-deep: #087F5B;
+  --color-terracotta: #B94A3E;
+  --color-terracotta-soft: #FBECEB;
+
+  /* Typography & Neutral Hierarchy */
+  --color-ink-primary: #152B2A;
+  --color-ink-secondary: #435B59;
+  --color-ink-muted: #697F7D;
+  --color-border-subtle: #E3E6E1;
+  --color-border-strong: #CFD6CF;
+
+  /* Radii & Shadows */
   --radius-card: 16px;
   --radius-control: 12px;
   --radius-pill: 9999px;
+}
+
+/* Optional comfortable accessibility scale persisted in Settings */
+html[data-text-scale='large'] {
+  font-size: 17px;
 }
 
 @media (prefers-reduced-motion: reduce) {

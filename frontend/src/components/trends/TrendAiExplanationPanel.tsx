@@ -33,11 +33,11 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
   const { t } = useLanguage();
 
   return (
-    <Card className="border-teal-deep/25 bg-gradient-to-br from-white to-teal-tint/30">
+    <Card className="ai-simple-surface border-saffron/45">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-deep text-white">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-brand text-white">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
             </span>
             <h2 className="text-lg font-extrabold text-ink-primary">{t.trends.aiTitle}</h2>
@@ -76,25 +76,29 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
       )}
 
       {!loading && explanation && (
-        <div className="mt-5 space-y-5 border-t border-[#E5DFD2] pt-5">
+        <div className="mt-5 space-y-5 border-t border-saffron/30 pt-5">
           {!explanation.evidence_sufficient ? (
             <Alert tone="warning" title={t.trends.aiInsufficientTitle}>
               <p>{explanation.insufficient_evidence_reason || explanation.summary}</p>
             </Alert>
           ) : (
-            <div className="rounded-xl border border-teal-deep/20 bg-white p-4">
-              <p className="text-sm font-medium text-ink-primary leading-relaxed">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-white p-4 shadow-sm">
+              <p className="text-sm font-medium leading-relaxed text-ink-primary">
                 {explanation.summary}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge tone="sage">
                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  {explanation.included_observations_count} verified observations analyzed
+                  <span className="tabular-nums">
+                    {explanation.included_observations_count} verified observations analyzed
+                  </span>
                 </Badge>
                 {explanation.excluded_unverified_count > 0 && (
                   <Badge tone="saffron">
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                    {explanation.excluded_unverified_count} {t.trends.aiExcludedNote}
+                    <span className="tabular-nums">
+                      {explanation.excluded_unverified_count} {t.trends.aiExcludedNote}
+                    </span>
                   </Badge>
                 )}
               </div>
@@ -102,12 +106,12 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
           )}
 
           {explanation.what_changed.length > 0 && (
-            <div className="rounded-xl border border-[#E5DFD2] bg-white p-4">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-white p-4">
               <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-ink-primary">
-                <TrendingUp className="h-4 w-4 text-teal-deep" aria-hidden="true" />
+                <TrendingUp className="h-4 w-4 text-emerald-brand" aria-hidden="true" />
                 {t.trends.aiWhatChanged}
               </h3>
-              <ul className="list-disc space-y-1.5 ps-5 text-xs text-ink-secondary leading-relaxed">
+              <ul className="list-disc space-y-1.5 ps-5 text-xs leading-relaxed text-ink-secondary">
                 {explanation.what_changed.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -116,12 +120,12 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
           )}
 
           {explanation.stable_values.length > 0 && (
-            <div className="rounded-xl border border-[#E5DFD2] bg-white p-4">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-white p-4">
               <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-ink-primary">
-                <CheckCircle2 className="h-4 w-4 text-sage-deep" aria-hidden="true" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-brand" aria-hidden="true" />
                 {t.trends.aiStableValues}
               </h3>
-              <ul className="list-disc space-y-1.5 ps-5 text-xs text-ink-secondary leading-relaxed">
+              <ul className="list-disc space-y-1.5 ps-5 text-xs leading-relaxed text-ink-secondary">
                 {explanation.stable_values.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -130,12 +134,12 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
           )}
 
           {explanation.discuss_with_doctor.length > 0 && (
-            <div className="rounded-xl border border-[#E5DFD2] bg-white p-4">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-white p-4">
               <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-ink-primary">
-                <HelpCircle className="h-4 w-4 text-teal-deep" aria-hidden="true" />
+                <HelpCircle className="h-4 w-4 text-emerald-brand" aria-hidden="true" />
                 {t.trends.aiDiscussDoctor}
               </h3>
-              <ul className="list-disc space-y-1.5 ps-5 text-xs text-ink-secondary leading-relaxed">
+              <ul className="list-disc space-y-1.5 ps-5 text-xs leading-relaxed text-ink-secondary">
                 {explanation.discuss_with_doctor.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -145,7 +149,7 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
 
           {(explanation.data_limitations.length > 0 ||
             explanation.excluded_unverified_notes.length > 0) && (
-            <div className="rounded-xl border border-saffron/40 bg-saffron-soft/50 p-4">
+            <div className="rounded-2xl border border-saffron/45 bg-saffron-soft p-4">
               <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-ink-primary">
                 <ShieldAlert className="h-4 w-4 text-saffron-dark" aria-hidden="true" />
                 {t.trends.aiLimitations}
@@ -176,7 +180,7 @@ export const TrendAiExplanationPanel: React.FC<TrendAiExplanationPanelProps> = (
                     href={src.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-lg border border-[#DFD8C8] bg-white px-2.5 py-1 text-xs font-semibold text-teal-deep hover:underline"
+                    className="rounded-xl border border-[#E3E6E1] bg-white px-3 py-1.5 text-xs font-semibold text-emerald-brand hover:underline"
                   >
                     {src.title} ({src.organization})
                   </a>

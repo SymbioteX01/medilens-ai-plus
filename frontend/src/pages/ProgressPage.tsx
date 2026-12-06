@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   CalendarClock,
+  FileText,
   GitCompare,
   Plus,
   TrendingUp,
@@ -18,7 +20,14 @@ import type {
   TrendExplainResponse,
 } from '../types/api';
 import { AppShell } from '../components/layout/AppShell';
-import { Alert, Button, Card, EmptyState, Skeleton } from '../components/ui/Primitives';
+import {
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  SegmentedTabs,
+  Skeleton,
+} from '../components/ui/Primitives';
 import { HealthTimelineSection } from '../components/trends/HealthTimelineSection';
 import { BiomarkerTrendExplorer } from '../components/trends/BiomarkerTrendExplorer';
 import { ReportComparisonSection } from '../components/trends/ReportComparisonSection';
@@ -50,20 +59,23 @@ export const ProgressPage: React.FC = () => {
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  const loadBiomarkerTrend = useCallback(async (canon: string) => {
-    if (!canon) return;
-    setLoadingBiomarker(true);
-    try {
-      const data = await apiRequest<BiomarkerTrendResponse>(
-        `/api/trends/biomarkers/${encodeURIComponent(canon)}`,
-      );
-      setBiomarkerTrend(data);
-    } catch (err) {
-      setInitError(err instanceof ApiError ? err.message : t.common.errorGeneric);
-    } finally {
-      setLoadingBiomarker(false);
-    }
-  }, [t.common.errorGeneric]);
+  const loadBiomarkerTrend = useCallback(
+    async (canon: string) => {
+      if (!canon) return;
+      setLoadingBiomarker(true);
+      try {
+        const data = await apiRequest<BiomarkerTrendResponse>(
+          `/api/trends/biomarkers/${encodeURIComponent(canon)}`,
+        );
+        setBiomarkerTrend(data);
+      } catch (err) {
+        setInitError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+      } finally {
+        setLoadingBiomarker(false);
+      }
+    },
+    [t.common.errorGeneric],
+  );
 
   const runComparison = useCallback(
     async (idA: string, idB: string) => {
@@ -169,8 +181,8 @@ export const ProgressPage: React.FC = () => {
       : t.trends.tabTimeline;
 
   return (
-    <AppShell>
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <AppShell headerTitle={t.trends.pageTitle}>
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {/* Page Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -193,53 +205,73 @@ export const ProgressPage: React.FC = () => {
         {/* Summary Cards */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card padding="sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {t.trends.summaryReports}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.trends.summaryReports}
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+                <FileText className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
             {loadingInit ? (
               <Skeleton className="mt-2 h-8 w-16" />
             ) : (
-              <p className="mt-2 text-3xl font-extrabold text-teal-deep">
+              <p className="mt-2 text-3xl font-extrabold text-emerald-brand tabular-nums">
                 {timelineData?.total_reports ?? 0}
               </p>
             )}
           </Card>
 
           <Card padding="sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {t.trends.summaryBiomarkers}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.trends.summaryBiomarkers}
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-teal-deep">
+                <Activity className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
             {loadingInit ? (
               <Skeleton className="mt-2 h-8 w-20" />
             ) : (
-              <p className="mt-2 text-3xl font-extrabold text-ink-primary">
+              <p className="mt-2 text-3xl font-extrabold text-ink-primary tabular-nums">
                 {timelineData?.total_biomarkers_extracted ?? 0}
               </p>
             )}
           </Card>
 
           <Card padding="sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {t.trends.summaryComparable}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.trends.summaryComparable}
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
+                <TrendingUp className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
             {loadingInit ? (
               <Skeleton className="mt-2 h-8 w-16" />
             ) : (
-              <p className="mt-2 text-3xl font-extrabold text-sage-deep">
+              <p className="mt-2 text-3xl font-extrabold text-emerald-brand tabular-nums">
                 {timelineData?.comparable_biomarkers_count ?? 0}
               </p>
             )}
           </Card>
 
           <Card padding="sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {t.trends.summaryMissingDates}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.trends.summaryMissingDates}
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-saffron-soft text-saffron-dark">
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
             {loadingInit ? (
               <Skeleton className="mt-2 h-8 w-16" />
             ) : (
               <p
-                className={`mt-2 text-3xl font-extrabold ${
+                className={`mt-2 text-3xl font-extrabold tabular-nums ${
                   (timelineData?.reports_missing_dates ?? 0) > 0
                     ? 'text-saffron-dark'
                     : 'text-ink-primary'
@@ -297,71 +329,34 @@ export const ProgressPage: React.FC = () => {
                 <Alert tone="warning">{timelineData.next_step_guidance}</Alert>
               )}
 
-            {/* Navigation Tabs */}
-            <div
-              className="flex flex-wrap gap-2 rounded-2xl border border-[#E5DFD2] bg-white p-2 shadow-card"
-              role="tablist"
-              aria-label={t.trends.pageTitle}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'timeline'}
-                onClick={() => {
-                  setActiveTab('timeline');
-                  setAiExplanation(null);
-                  setAiError(null);
-                }}
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                  activeTab === 'timeline'
-                    ? 'bg-teal-deep text-white shadow-sm'
-                    : 'text-ink-secondary hover:bg-ivory-soft/70 hover:text-ink-primary'
-                }`}
-              >
-                <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                <span>{t.trends.tabTimeline}</span>
-              </button>
+            {/* Segmented Navigation Tabs */}
+            <SegmentedTabs
+              ariaLabel={t.trends.pageTitle}
+              activeId={activeTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                setAiExplanation(null);
+                setAiError(null);
+              }}
+              items={[
+                {
+                  id: 'timeline',
+                  label: t.trends.tabTimeline,
+                  icon: <CalendarClock className="h-4 w-4" aria-hidden="true" />,
+                },
+                {
+                  id: 'explorer',
+                  label: t.trends.tabExplorer,
+                  icon: <TrendingUp className="h-4 w-4" aria-hidden="true" />,
+                },
+                {
+                  id: 'compare',
+                  label: t.trends.tabCompare,
+                  icon: <GitCompare className="h-4 w-4" aria-hidden="true" />,
+                },
+              ]}
+            />
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'explorer'}
-                onClick={() => {
-                  setActiveTab('explorer');
-                  setAiExplanation(null);
-                  setAiError(null);
-                }}
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                  activeTab === 'explorer'
-                    ? 'bg-teal-deep text-white shadow-sm'
-                    : 'text-ink-secondary hover:bg-ivory-soft/70 hover:text-ink-primary'
-                }`}
-              >
-                <TrendingUp className="h-4 w-4" aria-hidden="true" />
-                <span>{t.trends.tabExplorer}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'compare'}
-                onClick={() => {
-                  setActiveTab('compare');
-                  setAiExplanation(null);
-                  setAiError(null);
-                }}
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                  activeTab === 'compare'
-                    ? 'bg-teal-deep text-white shadow-sm'
-                    : 'text-ink-secondary hover:bg-ivory-soft/70 hover:text-ink-primary'
-                }`}
-              >
-                <GitCompare className="h-4 w-4" aria-hidden="true" />
-                <span>{t.trends.tabCompare}</span>
-              </button>
-            </div>
-
-            {/* Active Tab View */}
             {activeTab === 'timeline' && timelineData && (
               <HealthTimelineSection timeline={timelineData.timeline} />
             )}

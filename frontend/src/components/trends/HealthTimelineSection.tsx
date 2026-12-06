@@ -27,7 +27,7 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
       return (
         <Badge tone="sage">
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
+          <span className="tabular-nums">
             {t.trends.statusVerified} ({pct}%)
           </span>
         </Badge>
@@ -37,7 +37,7 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
       return (
         <Badge tone="saffron">
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
+          <span className="tabular-nums">
             {t.trends.statusNeedsReview} ({pct}%)
           </span>
         </Badge>
@@ -46,7 +46,7 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
     return (
       <Badge tone="terracotta">
         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>
+        <span className="tabular-nums">
           {t.trends.statusLowConfidence} ({pct}%)
         </span>
       </Badge>
@@ -60,20 +60,20 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
         <p className="mt-1 text-xs text-ink-secondary">{t.trends.timelineSubtitle}</p>
       </div>
 
-      <ol className="relative space-y-5 border-s-2 border-teal-tint ps-6">
+      <ol className="relative space-y-5 border-s-2 border-mint-soft ps-6">
         {timeline.map((item) => (
           <li key={item.id} className="relative">
             <span
               className={`absolute -start-[31px] top-5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white shadow-sm ${
-                item.has_report_date ? 'bg-teal-deep' : 'bg-saffron'
+                item.has_report_date ? 'bg-emerald-brand' : 'bg-saffron'
               }`}
               aria-hidden="true"
             />
-            <div className="rounded-2xl border border-[#E5DFD2] bg-ivory-soft/35 p-4 transition-colors hover:border-teal-deep/40">
+            <div className="rounded-2xl border border-[#E3E6E1] bg-ivory-paper p-4 transition-colors hover:border-emerald-brand/40">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-tint text-teal-deep">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint-soft text-emerald-brand">
                       <FileText className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -85,8 +85,8 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
-                    <span className="inline-flex items-center gap-1 font-medium">
-                      <Calendar className="h-3.5 w-3.5 text-teal-deep" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 font-medium tabular-nums">
+                      <Calendar className="h-3.5 w-3.5 text-emerald-brand" aria-hidden="true" />
                       {item.has_report_date
                         ? item.report_date_iso || item.report_date
                         : item.effective_date_iso}
@@ -115,7 +115,7 @@ export const HealthTimelineSection: React.FC<HealthTimelineSectionProps> = ({ ti
                       {item.comparable_biomarker_names.slice(0, 6).map((name) => (
                         <span
                           key={name}
-                          className="rounded-lg border border-[#DFD8C8] bg-white px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
+                          className="rounded-lg border border-[#E3E6E1] bg-white px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary"
                         >
                           {name}
                         </span>

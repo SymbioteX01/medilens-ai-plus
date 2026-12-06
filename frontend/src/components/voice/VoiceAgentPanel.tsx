@@ -35,6 +35,7 @@ import type {
   VoiceTurnItem,
 } from '../../types/api';
 import { Alert, Badge, Button, Card, Skeleton } from '../ui/Primitives';
+import { EvidenceCard } from '../medical/EvidenceCard';
 
 interface VoiceAgentPanelProps {
   reportId?: string | null;
@@ -71,10 +72,10 @@ const STATE_STYLES: Record<
   VoiceState,
   { badgeTone: 'teal' | 'sage' | 'saffron' | 'terracotta' | 'neutral'; ringClass: string }
 > = {
-  idle: { badgeTone: 'neutral', ringClass: 'from-teal-deep/15 to-sage-soft/30' },
-  listening: { badgeTone: 'teal', ringClass: 'from-teal-deep/30 to-teal-tint' },
-  processing: { badgeTone: 'saffron', ringClass: 'from-saffron/30 to-saffron-soft' },
-  speaking: { badgeTone: 'sage', ringClass: 'from-sage-deep/30 to-teal-tint' },
+  idle: { badgeTone: 'neutral', ringClass: 'from-emerald-brand/15 to-mint-soft/50' },
+  listening: { badgeTone: 'teal', ringClass: 'from-emerald-brand/35 to-mint-soft' },
+  processing: { badgeTone: 'saffron', ringClass: 'from-saffron/35 to-saffron-soft' },
+  speaking: { badgeTone: 'sage', ringClass: 'from-teal-deep/30 to-mint-soft' },
   interrupted: { badgeTone: 'saffron', ringClass: 'from-saffron/35 to-ivory-soft' },
   reconnecting: { badgeTone: 'saffron', ringClass: 'from-saffron/30 to-ivory-soft' },
   error: { badgeTone: 'terracotta', ringClass: 'from-terracotta/25 to-terracotta-soft' },
@@ -205,7 +206,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
     ? 1 + Math.min(0.22, audioLevel * 0.25)
     : 1;
 
-  const waveformBars = [0.45, 0.75, 1.0, 0.85, 0.55, 0.9, 0.65];
+  const waveformBars = [0.35, 0.65, 0.9, 1.0, 0.8, 0.95, 0.7, 0.5, 0.35];
 
   const suggestedPrompts =
     activeAssistantMode === 'health_companion'
@@ -215,7 +216,6 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
           'Compare my latest report with earlier reports',
           'Which values have remained stable?',
           'What should I discuss with my doctor?',
-          'Explain my health history in Marathi',
         ]
       : reportId
       ? [
@@ -223,7 +223,6 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
           'Explain my hemoglobin result',
           'Which values are outside the reference range?',
           'What questions should I ask my doctor?',
-          'Explain this in Marathi',
         ]
       : [
           t.chat.suggestion1,
@@ -241,9 +240,9 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
   };
 
   return (
-    <Card padding="none" className="overflow-hidden border-teal-deep/20">
+    <Card padding="none" className="overflow-hidden border-mint-border">
       {/* Top Status & Mode Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD2] bg-ivory-soft/80 px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E6E1] bg-ivory-paper px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={styleCfg.badgeTone} className="font-bold">
             <Radio className="h-3.5 w-3.5" aria-hidden="true" />
@@ -264,7 +263,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <Globe className="h-4 w-4 text-teal-deep" aria-hidden="true" />
+          <Globe className="h-4 w-4 text-emerald-brand" aria-hidden="true" />
           <label htmlFor="voice-language-select" className="sr-only">
             {t.nav.languages}
           </label>
@@ -272,7 +271,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
             id="voice-language-select"
             value={language}
             onChange={(e) => changeLanguage(e.target.value as LanguageCode)}
-            className="rounded-lg border border-[#D7D0C0] bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-primary focus:border-teal-deep focus:outline-none"
+            className="rounded-xl border border-[#CFD6CF] bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-primary focus:border-emerald-brand focus:outline-none"
           >
             {sortedLanguages.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -283,8 +282,8 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
         </div>
       </div>
 
-      {/* Intelligence Mode Selector (Report Assistant vs Personal Health Companion) */}
-      <div className="space-y-2.5 border-b border-[#EFEADF] bg-white px-5 py-3.5">
+      {/* Intelligence Mode Selector */}
+      <div className="space-y-2.5 border-b border-[#ECEFEA] bg-white px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wide text-ink-muted">
@@ -293,7 +292,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
             <div
               role="group"
               aria-label={t.voice.assistantModeLabel}
-              className="inline-flex rounded-xl border border-[#D7D0C0] bg-ivory-soft/60 p-1"
+              className="inline-flex rounded-xl border border-[#E3E6E1] bg-ivory-paper p-1"
             >
               <button
                 type="button"
@@ -302,7 +301,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
                 onClick={() => handleSelectAssistantMode('report_assistant')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-65 ${
                   activeAssistantMode === 'report_assistant'
-                    ? 'bg-teal-deep text-white shadow-sm'
+                    ? 'bg-emerald-brand text-white shadow-sm'
                     : 'text-ink-secondary hover:text-ink-primary'
                 }`}
               >
@@ -316,7 +315,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
                 onClick={() => handleSelectAssistantMode('health_companion')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-65 ${
                   activeAssistantMode === 'health_companion'
-                    ? 'bg-teal-deep text-white shadow-sm'
+                    ? 'bg-emerald-brand text-white shadow-sm'
                     : 'text-ink-secondary hover:text-ink-primary'
                 }`}
               >
@@ -337,9 +336,9 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
 
         {/* Active Context Banner */}
         {activeAssistantMode === 'report_assistant' ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFEAE0] bg-ivory-soft/45 px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E6E1] bg-ivory-paper px-3.5 py-2 text-xs">
             <div className="flex items-center gap-1.5 font-semibold text-teal-deep">
-              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
               <span>
                 {reportTitle
                   ? `Grounded in report: ${reportTitle}`
@@ -349,8 +348,8 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
             <span className="text-ink-secondary">{t.voice.modeReportDesc}</span>
           </div>
         ) : loadingHistory ? (
-          <div className="space-y-2 rounded-xl border border-[#EFEAE0] bg-ivory-soft/45 p-3">
-            <p className="text-xs font-semibold text-teal-deep">{t.voice.historyLoading}</p>
+          <div className="space-y-2 rounded-xl border border-[#E3E6E1] bg-ivory-paper p-3">
+            <p className="text-xs font-semibold text-emerald-brand">{t.voice.historyLoading}</p>
             <Skeleton className="h-4 w-3/4" />
           </div>
         ) : historyError ? (
@@ -361,18 +360,18 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
               <span>{t.voice.historyEmptyDesc}</span>
               <SafeAppLink
                 to="/reports/upload"
-                className="inline-flex items-center gap-1 font-bold text-teal-deep hover:underline"
+                className="inline-flex items-center gap-1 font-bold text-emerald-brand hover:underline"
               >
                 <span>{t.nav.uploadReport}</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                <ExternalLink className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
               </SafeAppLink>
             </div>
           </Alert>
         ) : historySummary ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-deep/20 bg-teal-tint/35 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mint-border bg-mint-soft/55 px-3.5 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 font-bold text-teal-deep">
-                <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <History className="h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
                 {t.voice.historySummaryLabel}:
               </span>
               <Badge tone="teal">{historySummary.total_reports} reports</Badge>
@@ -412,35 +411,40 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
 
       {/* Main Conversational Orb & Controls */}
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-b from-ivory-soft/50 to-white px-5 ${
+        className={`flex flex-col items-center justify-center bg-gradient-to-b from-mint-soft/35 via-ivory-paper to-white px-5 ${
           compact ? 'py-6' : 'py-8'
         }`}
       >
         <div className="relative flex h-36 w-36 items-center justify-center">
-          {!prefersReducedMotion && (voiceState === 'listening' || voiceState === 'speaking') && (
-            <motion.div
-              aria-hidden="true"
-              className={`absolute inset-0 rounded-full bg-gradient-to-br ${styleCfg.ringClass}`}
-              animate={{ scale: [1, 1.18, 1], opacity: [0.65, 0.25, 0.65] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-            />
-          )}
+          {!prefersReducedMotion &&
+            (voiceState === 'listening' ||
+              voiceState === 'speaking' ||
+              voiceState === 'reconnecting') && (
+              <motion.div
+                aria-hidden="true"
+                className={`absolute inset-0 rounded-full bg-gradient-to-br ${styleCfg.ringClass}`}
+                animate={{ scale: [1, 1.18, 1], opacity: [0.65, 0.25, 0.65] }}
+                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+              />
+            )}
 
           <motion.div
             data-testid="voice-orb"
             data-voice-state={voiceState}
             animate={{ scale: orbScale }}
             transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.12 }}
-            className={`relative flex h-24 w-24 items-center justify-center rounded-full border-2 shadow-sm ${
+            className={`relative flex h-24 w-24 items-center justify-center rounded-full border-2 shadow-card ${
               voiceState === 'speaking'
-                ? 'border-sage-deep bg-sage-deep text-white'
-                : voiceState === 'listening'
                 ? 'border-teal-deep bg-teal-deep text-white'
+                : voiceState === 'listening'
+                ? 'border-emerald-brand bg-emerald-brand text-white'
                 : voiceState === 'error'
                 ? 'border-terracotta bg-terracotta text-white'
-                : voiceState === 'processing' || voiceState === 'reconnecting'
+                : voiceState === 'processing' ||
+                  voiceState === 'reconnecting' ||
+                  voiceState === 'interrupted'
                 ? 'border-saffron-dark bg-saffron-soft text-saffron-dark'
-                : 'border-teal-deep/30 bg-white text-teal-deep'
+                : 'border-mint-border bg-white text-emerald-brand'
             }`}
           >
             {voiceState === 'speaking' ? (
@@ -459,11 +463,13 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
         </div>
 
         {/* Waveform Indicator */}
-        <div className="mt-2 flex h-7 items-end justify-center gap-1" aria-hidden="true">
+        <div className="mt-2 flex h-8 items-end justify-center gap-1.5" aria-hidden="true">
           {waveformBars.map((factor, idx) => {
             const active = voiceState === 'listening' || voiceState === 'speaking';
             const barHeight = active
-              ? Math.max(6, Math.round((0.25 + audioLevel * 0.75) * factor * 26))
+              ? Math.max(6, Math.round((0.25 + audioLevel * 0.75) * factor * 28))
+              : voiceState === 'processing'
+              ? Math.round(8 + factor * 8)
               : 5;
             return (
               <span
@@ -471,17 +477,19 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
                 style={{ height: `${barHeight}px` }}
                 className={`w-1.5 rounded-full transition-all duration-100 ${
                   voiceState === 'speaking'
-                    ? 'bg-sage-deep'
-                    : voiceState === 'listening'
                     ? 'bg-teal-deep'
-                    : 'bg-[#D7D0C0]'
+                    : voiceState === 'listening'
+                    ? 'bg-emerald-brand'
+                    : voiceState === 'processing' || voiceState === 'reconnecting'
+                    ? 'bg-saffron'
+                    : 'bg-[#CFD6CF]'
                 }`}
               />
             );
           })}
         </div>
 
-        <p className="mt-2 text-sm font-bold text-ink-primary" aria-live="polite">
+        <p className="mt-2 text-sm font-extrabold text-ink-primary" aria-live="polite">
           {stateLabelMap[voiceState]}
         </p>
 
@@ -489,18 +497,18 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
         {(liveInputText || liveOutputText) && (
           <div
             dir={activeDir}
-            className="mt-4 w-full max-w-2xl space-y-2 rounded-2xl border border-[#E5DFD2] bg-ivory-soft/80 p-3.5 text-sm"
+            className="mt-4 w-full max-w-2xl space-y-2 rounded-2xl border border-[#E3E6E1] bg-white p-3.5 text-sm shadow-sm"
             aria-live="polite"
           >
             {liveInputText && (
               <p className="text-ink-secondary">
-                <span className="font-bold text-teal-deep">You: </span>
+                <span className="font-bold text-emerald-brand">You: </span>
                 {liveInputText}
               </p>
             )}
             {liveOutputText && (
               <p className="text-ink-primary">
-                <span className="font-bold text-sage-deep">MediLens: </span>
+                <span className="font-bold text-teal-deep">MediLens: </span>
                 {liveOutputText}
               </p>
             )}
@@ -575,7 +583,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
               key={prompt}
               type="button"
               onClick={() => void sendTextTurn(prompt)}
-              className="rounded-full border border-[#D7D0C0] bg-white px-3 py-1 text-xs font-medium text-ink-secondary transition-colors hover:border-teal-deep hover:text-teal-deep"
+              className="rounded-full border border-[#E3E6E1] bg-white px-3.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-emerald-brand hover:text-emerald-brand"
             >
               {prompt}
             </button>
@@ -586,7 +594,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
       {/* Conversation Transcript History */}
       <div
         dir={activeDir}
-        className={`space-y-3 overflow-y-auto border-t border-[#E5DFD2] bg-white px-5 py-4 ${
+        className={`space-y-3 overflow-y-auto border-t border-[#E3E6E1] bg-white px-5 py-4 ${
           compact ? 'max-h-60' : 'max-h-80'
         }`}
       >
@@ -599,10 +607,10 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
               className={`flex ${turn.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   turn.role === 'user'
-                    ? 'bg-teal-deep text-white'
-                    : 'border border-[#E5DFD2] bg-ivory-soft text-ink-primary'
+                    ? 'bg-emerald-brand text-white'
+                    : 'border border-[#E3E6E1] bg-ivory-paper text-ink-primary'
                 }`}
               >
                 {turn.emergency_triggered && turn.role === 'assistant' && (
@@ -617,50 +625,31 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
                 {turn.role === 'assistant' &&
                   turn.evidence_references &&
                   turn.evidence_references.length > 0 && (
-                    <div className="mt-2.5 space-y-1.5 border-t border-[#DFD8C8] pt-2">
+                    <div className="mt-2.5 space-y-1.5 border-t border-[#E3E6E1] pt-2">
                       <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
                         {t.voice.evidenceHeading}
                       </p>
                       <div className="grid gap-1.5 sm:grid-cols-2">
                         {turn.evidence_references.map((ev, idx) => (
-                          <div
+                          <EvidenceCard
                             key={`${ev.report_id}-${ev.canonical_name}-${idx}`}
-                            className="flex items-start justify-between gap-2 rounded-xl border border-[#DFD8C8] bg-white p-2 text-[11px]"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-bold text-ink-primary">
-                                {ev.biomarker}: {ev.original_value} {ev.original_unit || ''}
-                              </p>
-                              <p className="truncate text-ink-secondary">
-                                {ev.report_title} •{' '}
-                                {ev.report_date || 'Date missing'}
-                              </p>
-                              {ev.reference_range && (
-                                <p className="text-ink-muted">Ref: {ev.reference_range}</p>
-                              )}
-                            </div>
-                            <SafeAppLink
-                              to={`/reports/${ev.report_id}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-tint px-2 py-1 font-bold text-teal-deep hover:underline"
-                            >
-                              <span>{t.voice.evidenceOpenReport}</span>
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </SafeAppLink>
-                          </div>
+                            evidence={ev}
+                            openReportLabel={t.voice.evidenceOpenReport}
+                          />
                         ))}
                       </div>
                     </div>
                   )}
 
                 {turn.sources.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#E5DFD2]/80 pt-1.5">
+                  <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#E3E6E1] pt-1.5">
                     {turn.sources.map((src) => (
                       <a
                         key={src.id}
                         href={src.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-deep hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-brand hover:underline"
                       >
                         <BookOpen className="h-3 w-3" aria-hidden="true" />
                         <span>{src.organization}</span>
@@ -677,7 +666,7 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
       {/* Manual / Accessible Text Turn Input */}
       <form
         onSubmit={handleSubmitText}
-        className="flex items-center gap-2 border-t border-[#E5DFD2] bg-ivory-soft/40 p-3.5"
+        className="flex items-center gap-2 border-t border-[#E3E6E1] bg-ivory-paper p-3.5"
       >
         <input
           type="text"
@@ -685,13 +674,13 @@ export const VoiceAgentPanel: React.FC<VoiceAgentPanelProps> = ({
           value={draftText}
           onChange={(e) => setDraftText(e.target.value)}
           placeholder={t.voice.typeFallbackPlaceholder}
-          className="flex-1 rounded-xl border border-[#D7D0C0] bg-white px-3.5 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-teal-deep focus:outline-none"
+          className="min-h-[40px] flex-1 rounded-xl border border-[#CFD6CF] bg-white px-3.5 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-emerald-brand focus:outline-none"
         />
         <Button
           type="submit"
           size="sm"
           disabled={!draftText.trim()}
-          icon={<Send className="h-4 w-4" />}
+          icon={<Send className="h-4 w-4 rtl:rotate-180" />}
         >
           {t.chat.sendBtn}
         </Button>

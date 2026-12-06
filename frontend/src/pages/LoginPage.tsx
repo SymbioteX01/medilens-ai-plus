@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ApiError } from '../services/apiClient';
 import { AppShell } from '../components/layout/AppShell';
-import { Alert, Button, Card, Input } from '../components/ui/Primitives';
+import { Alert, Badge, Button, Card, Input } from '../components/ui/Primitives';
+import { MediLensLogo } from '../components/illustrations/IndianHealthIllustrations';
 
 export const LoginPage: React.FC = () => {
   const { t } = useLanguage();
@@ -45,8 +46,8 @@ export const LoginPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const user = await login(email.trim(), password);
-      if (!user.onboarding_completed) {
+      const loggedIn = await login(email.trim(), password);
+      if (!loggedIn.onboarding_completed) {
         navigate('/onboarding/language', { replace: true });
       } else {
         navigate(redirectTo, { replace: true });
@@ -63,11 +64,34 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <AppShell>
-      <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
-        <Card padding="lg">
+    <AppShell variant="public">
+      <div className="mx-auto grid max-w-5xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_440px] lg:py-16">
+        {/* Trust Side Panel */}
+        <div className="hidden space-y-6 rounded-3xl border border-mint-border bg-mint-soft/60 p-8 lg:block">
+          <MediLensLogo />
+          <div className="space-y-2">
+            <Badge tone="teal">{t.nav.safety}</Badge>
+            <h2 className="text-2xl font-extrabold text-ink-primary">{t.brand.corePromise}</h2>
+            <p className="text-sm leading-relaxed text-ink-secondary">{t.brand.tagline}</p>
+          </div>
+          <ul className="space-y-3 text-sm text-ink-primary">
+            {[t.landing.trustPill1, t.landing.trustPill2, t.landing.trustPill3].map((item, idx) => (
+              <li key={idx} className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-2 rounded-2xl border border-[#E3E6E1] bg-white/90 p-3.5 text-xs text-ink-secondary">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+            <span>{t.brand.disclaimerShort}</span>
+          </div>
+        </div>
+
+        {/* Auth Form Card */}
+        <Card padding="lg" className="mx-auto w-full max-w-md">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-tint text-teal-deep">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-mint-soft text-emerald-brand">
               <Lock className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-extrabold text-ink-primary">{t.auth.welcomeBack}</h1>
@@ -121,7 +145,7 @@ export const LoginPage: React.FC = () => {
             <div className="flex justify-end">
               <Link
                 to="/forgot-password"
-                className="text-xs font-semibold text-teal-deep hover:underline"
+                className="text-xs font-semibold text-emerald-brand hover:underline"
               >
                 {t.auth.forgotPassword}
               </Link>
@@ -134,7 +158,7 @@ export const LoginPage: React.FC = () => {
 
           <p className="mt-6 text-center text-sm text-ink-secondary">
             {t.auth.noAccount}{' '}
-            <Link to="/register" className="font-bold text-teal-deep hover:underline">
+            <Link to="/register" className="font-bold text-emerald-brand hover:underline">
               {t.auth.signUpBtn}
             </Link>
           </p>

@@ -84,15 +84,15 @@ export const ReportTransformationDemo: React.FC = () => {
   const active = DEMO_SAMPLES.find((s) => s.code === selectedCode) || DEMO_SAMPLES[0];
 
   return (
-    <div className="rounded-3xl border border-[#DFD8C8] bg-white p-5 shadow-elevated sm:p-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE0] pb-4">
-        <div className="flex items-center gap-2">
+    <div className="rounded-3xl border border-[#E3E6E1] bg-white p-5 shadow-elevated sm:p-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E6E1] pb-4">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone="saffron">{t.common.demoDataBadge}</Badge>
           <span className="text-xs font-semibold text-ink-muted">
-            Interactive Context-Aware Engine Preview
+            {t.brand.corePromise}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Demo explanation language">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Demo explanation language">
           {DEMO_SAMPLES.map((sample) => (
             <button
               key={sample.code}
@@ -102,8 +102,8 @@ export const ReportTransformationDemo: React.FC = () => {
               onClick={() => setSelectedCode(sample.code)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 sample.code === active.code
-                  ? 'bg-teal-deep text-white'
-                  : 'bg-ivory-soft text-ink-secondary hover:bg-ivory-warm'
+                  ? 'bg-emerald-brand text-white shadow-sm'
+                  : 'bg-ivory-soft text-ink-secondary hover:bg-mint-soft/70 hover:text-teal-deep'
               }`}
             >
               {sample.label}
@@ -113,32 +113,32 @@ export const ReportTransformationDemo: React.FC = () => {
       </div>
 
       <div className="grid items-stretch gap-6 lg:grid-cols-[1fr_auto_1.25fr]">
-        {/* Raw Medical Report Card */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#DFD8C8] bg-ivory-soft/70 p-5">
+        {/* Documented Lab Report Card */}
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E3E6E1] bg-ivory-paper p-5">
           <div>
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
-                <FileText className="h-4 w-4 text-terracotta" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-deep">
+                <FileText className="h-4 w-4 text-emerald-brand" aria-hidden="true" />
                 {t.landing.demoRawLabel}
               </span>
             </div>
-            <div className="rounded-xl border border-[#DFD8C8] bg-white p-4 font-mono text-xs text-ink-primary space-y-2">
-              <div className="flex justify-between border-b border-[#EFEAE0] pb-2 font-bold">
+            <div className="space-y-2 rounded-xl border border-[#E3E6E1] bg-white p-4 font-mono text-xs text-ink-primary tabular-nums">
+              <div className="flex justify-between border-b border-[#ECEFEA] pb-2 font-bold text-ink-muted">
                 <span>TEST NAME</span>
                 <span>RESULT</span>
                 <span>REF RANGE</span>
               </div>
-              <div className="flex justify-between items-center text-sm font-bold text-terracotta-dark bg-terracotta-soft/50 rounded-lg px-2 py-1.5">
+              <div className="flex items-center justify-between rounded-lg bg-terracotta-soft/70 px-2.5 py-2 text-sm font-bold text-terracotta-dark">
                 <span>Hemoglobin</span>
                 <span>10 g/dL</span>
                 <span>12.0 - 15.5</span>
               </div>
-              <div className="flex justify-between text-ink-secondary px-2 py-1">
+              <div className="flex justify-between px-2.5 py-1.5 text-ink-secondary">
                 <span>WBC Count</span>
                 <span>7,200 /cumm</span>
                 <span>4,000 - 11,000</span>
               </div>
-              <div className="flex justify-between text-ink-secondary px-2 py-1">
+              <div className="flex justify-between px-2.5 py-1.5 text-ink-secondary">
                 <span>Platelets</span>
                 <span>2.4 L/cumm</span>
                 <span>1.5 - 4.5</span>
@@ -146,39 +146,40 @@ export const ReportTransformationDemo: React.FC = () => {
             </div>
           </div>
           <p className="mt-4 text-xs text-ink-muted">
-            Original values, units, and the lab’s printed reference range are preserved exactly.
+            {t.landing.trustPill1}
           </p>
         </div>
 
         {/* Center Bridge */}
         <div className="flex flex-col items-center justify-center gap-2 py-2">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-deep text-white shadow-card">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-brand text-white shadow-card">
             <Sparkles className="h-6 w-6 text-saffron" aria-hidden="true" />
           </div>
-          <ArrowRight className="hidden h-5 w-5 text-teal-deep lg:block rtl:rotate-180" aria-hidden="true" />
+          <ArrowRight className="hidden h-5 w-5 text-emerald-brand lg:block rtl:rotate-180" aria-hidden="true" />
         </div>
 
-        {/* Context-Aware Explanation Output */}
+        {/* Simple Language Explanation Card */}
         <div
           dir={active.dir}
           lang={active.code}
-          className="rounded-2xl border border-teal-deep/25 bg-teal-tint/45 p-5"
+          className="ai-simple-surface rounded-2xl border border-saffron/45 p-5"
         >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-teal-deep">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-saffron-dark">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               {t.landing.demoAiLabel}
             </span>
             <Badge tone="sage">Range-Grounded</Badge>
           </div>
 
           <h3 className="text-base font-extrabold text-ink-primary">{active.termTitle}</h3>
-          <ul className="mt-3 space-y-2.5 text-sm text-ink-primary leading-relaxed">
+          <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-ink-primary">
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-teal-deep" aria-hidden="true" />
+              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
               <span>{active.whatItIs}</span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-teal-deep" aria-hidden="true" />
+              <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
               <span>{active.bodyRole}</span>
             </li>
             <li className="flex items-start gap-2">
@@ -187,7 +188,7 @@ export const ReportTransformationDemo: React.FC = () => {
             </li>
           </ul>
 
-          <div className="mt-4 rounded-xl border border-saffron/35 bg-saffron-soft/80 px-3.5 py-2.5 text-xs text-ink-secondary">
+          <div className="mt-4 rounded-xl border border-saffron/40 bg-white/80 px-3.5 py-2.5 text-xs text-ink-secondary">
             {active.limitation}
           </div>
         </div>
