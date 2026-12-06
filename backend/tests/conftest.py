@@ -42,6 +42,14 @@ class FakeGroundedLLM:
                 }
             )
 
+        if "Personal Health Companion" in system_prompt:
+            return json.dumps(
+                {
+                    "reply": "Across your verified medical reports, Hemoglobin changed numerically from 10.0 g/dL to 11.5 g/dL. Unverified or incompatible records were excluded from confident conclusions. Please discuss these trends with your doctor.",
+                    "referenced_tests": ["Hemoglobin"],
+                }
+            )
+
         if "Multilingual Health Assistant" in system_prompt:
             return json.dumps(
                 {

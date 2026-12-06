@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Set
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -16,13 +16,35 @@ from app.schemas.chat import (
     ConversationDetail,
     ConversationSummary,
 )
-from app.services.ai_engine import LLMClient, generate_chat_response
-from app.services.chat_service import persist_chat_turn, resolve_authorized_chat_context
+from app.services.ai_engine import (
+    LLMClient,
+    generate_chat_response,
+    generate_health_companion_chat_response,
+)
+from app.services.chat_service import (
+    decode_message_sources_and_evidence,
+    persist_chat_turn,
+    resolve_authorized_chat_context,
+)
+from app.services.health_history_service import (
+    build_health_history_context,
+    match_evidence_for_turn,
+)
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
-def _msg_to_item(msg: Message) -> ChatMessageItem:
+def _get_owned_report_ids(db: Session, user_id) -> Set[str]:
+    rows = db.query(Report.id).filter(Report.user_id == user_id).all()
+    return {str(row[0]) for row in rows}
+
+
+def _msg_to_item(
+    msg: Message, owned_report_ids: Optional[Set[str]] = None
+) -> ChatMessageItem:
+    clean_sources, evidence_refs = decode_message_sources_and_evidence(
+        msg.sources, owned_report_ids=owned_report_ids
+    )
     return ChatMessageItem(
         id=str(msg.id),
         role=msg.role,
@@ -30,7 +52,8 @@ def _msg_to_item(msg: Message) -> ChatMessageItem:
         language=msg.language,
         emergency_triggered=msg.emergency_triggered,
         referenced_tests=msg.referenced_tests,
-        sources=msg.sources,
+        sources=clean_sources,
+        evidence_references=evidence_refs,
         created_at=msg.created_at.isoformat(),
     )
 
@@ -92,10 +115,11 @@ def get_conversation(
 
     msgs = (
         db.query(Message)
-        .filter(Message.conversation_id == conv.id)
+        .filter(Message.conversation_id == conv.id, Message.user_id == current_user.id)
         .order_by(Message.created_at.asc())
         .all()
     )
+    owned_report_ids = _get_owned_report_ids(db, current_user.id)
     return ConversationDetail(
         id=str(conv.id),
         title=conv.title,
@@ -104,7 +128,7 @@ def get_conversation(
         language=conv.language,
         updated_at=conv.updated_at.isoformat(),
         message_count=len(msgs),
-        messages=[_msg_to_item(m) for m in msgs],
+        messages=[_msg_to_item(m, owned_report_ids=owned_report_ids) for m in msgs],
     )
 
 
@@ -124,22 +148,44 @@ def send_chat_message(
 
     rate_limiter.check(f"ai:{current_user.id}", settings.rate_limit_ai_per_hour)
 
-    conv, report, measurements, history = resolve_authorized_chat_context(
-        db=db,
-        user_id=current_user.id,
-        conversation_id=payload.conversation_id,
-        report_id=payload.report_id,
-    )
+    evidence_refs = []
+    if payload.assistant_mode == "health_companion":
+        conv, report, _measurements, history = resolve_authorized_chat_context(
+            db=db,
+            user_id=current_user.id,
+            conversation_id=payload.conversation_id,
+            report_id=None,
+        )
+        history_ctx = build_health_history_context(db, current_user.id)
+        ai_out = generate_health_companion_chat_response(
+            user_message=payload.message.strip(),
+            language=payload.language,
+            history=history,
+            compact_history_context=history_ctx.compact_prompt_context,
+            kb_terms=history_ctx.all_terms_for_kb,
+            llm=llm,
+        )
+        evidence_refs = match_evidence_for_turn(
+            payload.message.strip(), ai_out["reply"], history_ctx.evidence_items
+        )
+    else:
+        conv, report, measurements, history = resolve_authorized_chat_context(
+            db=db,
+            user_id=current_user.id,
+            conversation_id=payload.conversation_id,
+            report_id=payload.report_id,
+        )
 
-    ai_out = generate_chat_response(
-        user_message=payload.message.strip(),
-        language=payload.language,
-        history=history,
-        report=report,
-        measurements=measurements,
-        llm=llm,
-    )
+        ai_out = generate_chat_response(
+            user_message=payload.message.strip(),
+            language=payload.language,
+            history=history,
+            report=report,
+            measurements=measurements,
+            llm=llm,
+        )
 
+    evidence_payload = [e.model_dump() for e in evidence_refs]
     conv, user_msg, assistant_msg = persist_chat_turn(
         db=db,
         user_id=current_user.id,
@@ -151,12 +197,16 @@ def send_chat_message(
         emergency_triggered=ai_out["emergency_triggered"],
         referenced_tests=ai_out["referenced_tests"],
         sources=ai_out["sources"],
+        evidence_references=evidence_payload,
     )
+
+    owned_report_ids = _get_owned_report_ids(db, current_user.id)
+    assistant_item = _msg_to_item(assistant_msg, owned_report_ids=owned_report_ids)
 
     return ChatTurnResponse(
         conversation_id=str(conv.id),
-        user_message=_msg_to_item(user_msg),
-        assistant_message=_msg_to_item(assistant_msg),
+        user_message=_msg_to_item(user_msg, owned_report_ids=owned_report_ids),
+        assistant_message=assistant_item,
     )
 
 

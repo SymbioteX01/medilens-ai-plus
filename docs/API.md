@@ -44,5 +44,6 @@ Base URL: `/api`
 
 ## Conversational Voice Agent (`/api/voice`, Bearer Token Required)
 - `GET /api/voice/capabilities` — Report Gemini Live availability, fallback availability, and supported language metadata.
-- `POST /api/voice/sessions` — Issue a short-lived opaque voice session token scoped to the authenticated user and optional owned report.
-- `WebSocket /api/voice/live?session_token=...` — Bidirectional audio/transcript bridge to Gemini Live (`gemini-3.1-flash-live-preview`).
+- `GET /api/voice/health-history/context` — Retrieve compact, authorized longitudinal health-history summary metrics for Personal Health Companion mode.
+- `POST /api/voice/sessions` — Issue a short-lived opaque voice session token scoped to the authenticated user, `assistant_mode` (`report_assistant` or `health_companion`), and optional owned report (when in `report_assistant` mode).
+- `WebSocket /api/voice/live?session_token=...` — Bidirectional audio/transcript bridge to Gemini Live (`gemini-3.1-flash-live-preview`), returning supporting `evidence_references` in `turn_complete` frames for Health Companion mode.

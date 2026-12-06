@@ -1,7 +1,8 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.schemas.report import MedicalSourceRef
+from app.schemas.voice import HealthHistoryEvidenceRef, VoiceAssistantMode
 
 
 class ChatMessageRequest(BaseModel):
@@ -9,6 +10,7 @@ class ChatMessageRequest(BaseModel):
     report_id: Optional[str] = None
     language: str = "en"
     message: str = Field(min_length=1, max_length=2000)
+    assistant_mode: VoiceAssistantMode = "report_assistant"
 
 
 class ChatMessageItem(BaseModel):
@@ -19,6 +21,7 @@ class ChatMessageItem(BaseModel):
     emergency_triggered: bool
     referenced_tests: List[str]
     sources: List[MedicalSourceRef]
+    evidence_references: List[HealthHistoryEvidenceRef] = Field(default_factory=list)
     created_at: str
 
 

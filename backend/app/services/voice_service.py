@@ -13,13 +13,23 @@ from fastapi import WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from app.core.config import LANGUAGE_NAMES, SUPPORTED_LANGUAGES, Settings
-from app.schemas.voice import VoiceLanguageCapability, VoiceMode
+from app.schemas.voice import (
+    HealthHistoryEvidenceRef,
+    VoiceAssistantMode,
+    VoiceLanguageCapability,
+    VoiceMode,
+)
 from app.services.ai_engine import (
     _normalize_gemini_model,
+    build_health_companion_voice_instruction,
     build_voice_system_instruction,
     detect_emergency_intent,
 )
 from app.services.chat_service import persist_chat_turn, resolve_authorized_chat_context
+from app.services.health_history_service import (
+    build_health_history_context,
+    match_evidence_for_turn,
+)
 
 GEMINI_LIVE_WS_URL = (
     "wss://generativelanguage.googleapis.com/ws/"
@@ -74,6 +84,7 @@ class VoiceSessionRecord:
     language: str
     mode: VoiceMode
     expires_at: float
+    assistant_mode: VoiceAssistantMode = "report_assistant"
 
 
 class VoiceSessionManager:
@@ -91,6 +102,7 @@ class VoiceSessionManager:
         language: str,
         mode: VoiceMode,
         ttl_seconds: int = 300,
+        assistant_mode: VoiceAssistantMode = "report_assistant",
     ) -> VoiceSessionRecord:
         now = time.monotonic()
         token = secrets.token_urlsafe(32)
@@ -102,6 +114,7 @@ class VoiceSessionManager:
             language=language,
             mode=mode,
             expires_at=now + max(30, ttl_seconds),
+            assistant_mode=assistant_mode,
         )
         with self._lock:
             self._prune_expired_locked(now)
@@ -207,22 +220,42 @@ async def bridge_gemini_live_session(
         )
         return
 
+    evidence_items: List[HealthHistoryEvidenceRef] = []
     with db_factory() as db:
-        conv, report, measurements, history = resolve_authorized_chat_context(
-            db=db,
-            user_id=session.user_id,
-            conversation_id=session.conversation_id,
-            report_id=session.report_id,
-        )
-        active_conv_id: Optional[str] = str(conv.id) if conv else None
-        active_report_id: Optional[str] = str(report.id) if report else None
-        test_names = [m.test_name for m in measurements]
-        system_instruction, resolved_sources = build_voice_system_instruction(
-            language=session.language,
-            report=report,
-            measurements=measurements,
-            history=history,
-        )
+        if session.assistant_mode == "health_companion":
+            conv, _rep, _meas, history = resolve_authorized_chat_context(
+                db=db,
+                user_id=session.user_id,
+                conversation_id=session.conversation_id,
+                report_id=None,
+            )
+            active_conv_id = str(conv.id) if conv else None
+            active_report_id = None
+            history_ctx = build_health_history_context(db, session.user_id)
+            test_names = history_ctx.all_test_names
+            evidence_items = history_ctx.evidence_items
+            system_instruction, resolved_sources = build_health_companion_voice_instruction(
+                language=session.language,
+                compact_history_context=history_ctx.compact_prompt_context,
+                kb_terms=history_ctx.all_terms_for_kb,
+                history=history,
+            )
+        else:
+            conv, report, measurements, history = resolve_authorized_chat_context(
+                db=db,
+                user_id=session.user_id,
+                conversation_id=session.conversation_id,
+                report_id=session.report_id,
+            )
+            active_conv_id = str(conv.id) if conv else None
+            active_report_id = str(report.id) if report else None
+            test_names = [m.test_name for m in measurements]
+            system_instruction, resolved_sources = build_voice_system_instruction(
+                language=session.language,
+                report=report,
+                measurements=measurements,
+                history=history,
+            )
 
     active_language = session.language
     sources_payload = [s.model_dump() for s in resolved_sources]
@@ -373,6 +406,7 @@ async def bridge_gemini_live_session(
                             {
                                 "type": "ready",
                                 "mode": "gemini_live",
+                                "assistant_mode": session.assistant_mode,
                                 "model": live_model,
                                 "language": active_language,
                                 "conversation_id": active_conv_id,
@@ -438,6 +472,7 @@ async def bridge_gemini_live_session(
                         in_text = state["input_buf"].strip()
                         out_text = state["output_buf"].strip()
                         emergency = state["emergency_triggered"] or detect_emergency_intent(in_text)
+                        turn_evidence: List[Dict[str, Any]] = []
 
                         if in_text or out_text:
                             user_final = in_text or "(Voice query)"
@@ -445,6 +480,11 @@ async def bridge_gemini_live_session(
                             referenced = _extract_referenced_tests(
                                 f"{user_final} {assistant_final}", test_names
                             )
+                            if session.assistant_mode == "health_companion":
+                                matched_ev = match_evidence_for_turn(
+                                    user_final, assistant_final, evidence_items
+                                )
+                                turn_evidence = [e.model_dump() for e in matched_ev]
                             with db_factory() as db:
                                 conv_obj, report_obj, _, _ = resolve_authorized_chat_context(
                                     db=db,
@@ -463,6 +503,7 @@ async def bridge_gemini_live_session(
                                     emergency_triggered=emergency,
                                     referenced_tests=referenced,
                                     sources=sources_payload,
+                                    evidence_references=turn_evidence,
                                 )
                                 active_conv_id = str(saved_conv.id)
 
@@ -471,10 +512,12 @@ async def bridge_gemini_live_session(
                             {
                                 "type": "turn_complete",
                                 "conversation_id": active_conv_id,
+                                "assistant_mode": session.assistant_mode,
                                 "input_transcript": in_text,
                                 "output_transcript": out_text,
                                 "emergency_triggered": emergency,
                                 "sources": sources_payload,
+                                "evidence_references": turn_evidence,
                             },
                         )
                         state["input_buf"] = ""

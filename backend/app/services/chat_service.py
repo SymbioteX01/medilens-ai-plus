@@ -1,10 +1,65 @@
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.db.models import Conversation, ExtractedMeasurement, Message, Report, parse_uuid, utcnow
+from app.schemas.voice import HealthHistoryEvidenceRef
+
+EVIDENCE_ENTRY_KIND = "evidence_reference"
+
+
+def encode_message_sources_payload(
+    sources: List[Dict[str, Any]],
+    evidence_references: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Pack MedicalSourceRef dicts and optional HealthHistoryEvidenceRef envelopes
+    into the existing Message.sources JSON/JSONB column without schema changes.
+    """
+    payload: List[Dict[str, Any]] = [
+        dict(s) for s in (sources or []) if isinstance(s, dict) and s.get("_kind") != EVIDENCE_ENTRY_KIND
+    ]
+    for ev in evidence_references or []:
+        if isinstance(ev, dict):
+            payload.append({"_kind": EVIDENCE_ENTRY_KIND, "evidence": dict(ev)})
+    return payload
+
+
+def decode_message_sources_and_evidence(
+    raw_sources: Any,
+    owned_report_ids: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], List[HealthHistoryEvidenceRef]]:
+    """
+    Separate clean MedicalSourceRef dicts from persisted HealthHistoryEvidenceRef
+    envelopes, enforcing ownership against `owned_report_ids` when provided.
+    """
+    clean_sources: List[Dict[str, Any]] = []
+    evidence_refs: List[HealthHistoryEvidenceRef] = []
+
+    if not isinstance(raw_sources, list):
+        return clean_sources, evidence_refs
+
+    for entry in raw_sources:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("_kind") == EVIDENCE_ENTRY_KIND:
+            ev_data = entry.get("evidence")
+            if not isinstance(ev_data, dict):
+                continue
+            try:
+                ev_obj = HealthHistoryEvidenceRef.model_validate(ev_data)
+            except ValidationError:
+                continue
+            if owned_report_ids is not None and ev_obj.report_id not in owned_report_ids:
+                continue
+            evidence_refs.append(ev_obj)
+        else:
+            clean_sources.append(entry)
+
+    return clean_sources, evidence_refs
 
 
 def resolve_authorized_chat_context(
@@ -74,6 +129,7 @@ def persist_chat_turn(
     emergency_triggered: bool,
     referenced_tests: List[str],
     sources: List[Dict[str, Any]],
+    evidence_references: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[Conversation, Message, Message]:
     """Create or update a Conversation and persist a user + assistant Message pair."""
     if not conv:
@@ -102,6 +158,7 @@ def persist_chat_turn(
         referenced_tests=[],
         sources=[],
     )
+    stored_sources = encode_message_sources_payload(sources, evidence_references)
     assistant_msg = Message(
         conversation_id=conv.id,
         user_id=user_id,
@@ -110,7 +167,7 @@ def persist_chat_turn(
         language=language,
         emergency_triggered=emergency_triggered,
         referenced_tests=referenced_tests,
-        sources=sources,
+        sources=stored_sources,
     )
     db.add(user_msg)
     db.add(assistant_msg)

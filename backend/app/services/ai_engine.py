@@ -472,6 +472,98 @@ def build_voice_system_instruction(
     return instruction, resolved_sources
 
 
+def build_health_companion_voice_instruction(
+    language: str,
+    compact_history_context: str,
+    kb_terms: List[str],
+    history: List[Dict[str, str]],
+) -> tuple[str, List[MedicalSourceRef]]:
+    """Build longitudinal health-history grounded system instructions for Gemini Live Health Companion mode."""
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+    kb_entries = retrieve_knowledge_for_terms(kb_terms)
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+    resolved_sources = sources if sources else [GENERAL_HEALTH_SOURCE]
+    history_str = "\n".join(f"{h['role'].upper()}: {h['content']}" for h in history[-6:])
+
+    instruction = (
+        "You are MediLens AI+ Personal Health Companion, a warm, calm, patient-friendly multilingual longitudinal health-record voice assistant.\n"
+        f"Speak naturally and concisely in {lang_label} ({language}) so responses sound clear when spoken aloud. "
+        "If the user asks to switch to another supported language (such as English, Hindi, Marathi, or Urdu), "
+        "immediately respond in that requested language.\n"
+        "MANDATORY MEDICAL SAFETY & LONGITUDINAL GROUNDING RULES:\n"
+        "1. Educational awareness ONLY. NEVER diagnose diseases, prescribe medications, or recommend dosage/treatment changes.\n"
+        "2. Use ONLY the authenticated user's structured HEALTH HISTORY CONTEXT below. NEVER invent historical measurements, report dates, reference ranges, or missing clinical context.\n"
+        "3. Preserve exact biomarker names, original values, original units, report titles, and dates when referencing records.\n"
+        "4. NEVER mix incompatible units or different analytes. Respect pre-computed unit-safe trends and explicit unavailable-comparison notices.\n"
+        "5. Unverified or low-confidence OCR observations were excluded from confident trend conclusions; NEVER treat excluded readings as confirmed trends.\n"
+        "6. Distinguish a numerical increase or decrease from a clinically meaningful improvement or deterioration; recommend discussing patterns with a qualified doctor.\n"
+        "7. If evidence is insufficient (e.g., 0 or 1 report, missing dates, or no compatible overlap), explicitly state that limitation.\n"
+        "8. If emergency symptoms (chest pain, severe breathing trouble, fainting, heavy bleeding, stroke, seizure, self-harm) "
+        "are mentioned, urgently advise immediate in-person emergency medical care or calling 112 / 108 in India.\n"
+        "9. Keep spoken answers clear, structured, and well-paced (typically 2-6 concise sentences unless asked for detail).\n\n"
+        f"{compact_history_context}\n\n"
+        f"TRUSTED MEDICAL REFERENCES:\n{kb_context}\n\n"
+        f"RECENT CONVERSATION CONTEXT:\n{history_str or 'New Health Companion voice session.'}"
+    )
+    return instruction, resolved_sources
+
+
+def generate_health_companion_chat_response(
+    user_message: str,
+    language: str,
+    history: List[Dict[str, str]],
+    compact_history_context: str,
+    kb_terms: List[str],
+    llm: LLMClient,
+) -> Dict[str, Any]:
+    """Generate grounded longitudinal Health Companion response for text/voice-fallback chat."""
+    emergency = detect_emergency_intent(user_message)
+    lang_label = LANGUAGE_NAMES.get(language, "English")
+
+    kb_entries = retrieve_knowledge_for_terms(kb_terms + [user_message])
+    kb_context, sources = build_knowledge_context_text(kb_entries)
+    history_str = "\n".join(f"{h['role'].upper()}: {h['content']}" for h in history[-8:])
+
+    system_prompt = (
+        "You are MediLens AI+ Personal Health Companion (Longitudinal Health History Assistant).\n"
+        f"Reply in {lang_label} ({language}). Accept questions in any supported Indian language or mixed everyday language.\n"
+        "MANDATORY SAFETY & LONGITUDINAL GROUNDING RULES:\n"
+        "1. Use ONLY the verified observations, trends, and report dates in the HEALTH HISTORY CONTEXT below. NEVER invent measurements, dates, units, or reference ranges.\n"
+        "2. Preserve original biomarker names, values, units, report titles, and dates when citing records.\n"
+        "3. NEVER mix incompatible units or different analytes; respect excluded/unverified notices and explicitly state when evidence is insufficient.\n"
+        "4. Distinguish numerical changes from clinical improvement or deterioration; never assume different lab reference ranges are identical.\n"
+        "5. NEVER diagnose diseases, prescribe medicines, or recommend dosage changes.\n"
+        "6. If emergency symptoms are mentioned, prioritize advising immediate emergency medical care (112 / 108 in India).\n"
+        "7. Return strictly valid JSON with keys: reply (string), referenced_tests (array of strings)."
+    )
+
+    user_prompt = (
+        f"{compact_history_context}\n\n"
+        f"TRUSTED MEDICAL REFERENCES:\n{kb_context}\n\n"
+        f"RECENT CONVERSATION:\n{history_str}\n\n"
+        f"USER QUESTION: {user_message}"
+    )
+
+    raw = llm.generate_text(system_prompt, user_prompt, json_mode=True)
+    parsed = _parse_json_response(raw)
+
+    reply_text = str(parsed.get("reply", "")).strip()
+    if emergency:
+        emergency_prefix = (
+            "[URGENT SAFETY NOTICE] If you or someone else is experiencing chest pain, severe trouble "
+            "breathing, fainting, heavy bleeding, or another medical emergency, please seek immediate "
+            "in-person emergency care or call 112 / 108 in India.\n\n"
+        )
+        reply_text = emergency_prefix + reply_text
+
+    return {
+        "reply": reply_text,
+        "emergency_triggered": emergency,
+        "referenced_tests": [str(t) for t in (parsed.get("referenced_tests") or [])],
+        "sources": [s.model_dump() for s in sources] if sources else [GENERAL_HEALTH_SOURCE.model_dump()],
+    }
+
+
 def generate_comparison_summary(
     comparable_text: str,
     non_comparable_notes: List[str],

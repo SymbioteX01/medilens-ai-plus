@@ -3,6 +3,8 @@ import type { LanguageCode } from '../i18n';
 import { ApiError, apiRequest, buildWsUrl } from '../services/apiClient';
 import type {
   ChatMessageItem,
+  HealthHistoryEvidenceRef,
+  VoiceAssistantMode,
   VoiceMode,
   VoiceSessionResponse,
   VoiceState,
@@ -24,16 +26,20 @@ import {
 
 export interface UseVoiceAgentOptions {
   language: LanguageCode;
+  assistantMode?: VoiceAssistantMode;
   reportId?: string | null;
   conversationId?: string | null;
+  initialTurns?: VoiceTurnItem[];
   onConversationCreated?: (conversationId: string) => void;
   onLanguageChange?: (language: LanguageCode) => void;
 }
 
 export function useVoiceAgent({
   language,
+  assistantMode = 'report_assistant',
   reportId = null,
   conversationId = null,
+  initialTurns,
   onConversationCreated,
   onLanguageChange,
 }: UseVoiceAgentOptions) {
@@ -46,7 +52,7 @@ export function useVoiceAgent({
   const [audioLevel, setAudioLevel] = useState(0);
   const [liveInputText, setLiveInputText] = useState('');
   const [liveOutputText, setLiveOutputText] = useState('');
-  const [turns, setTurns] = useState<VoiceTurnItem[]>([]);
+  const [turns, setTurns] = useState<VoiceTurnItem[]>(initialTurns || []);
   const [activeConvId, setActiveConvId] = useState<string | null>(conversationId);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,6 +60,7 @@ export function useVoiceAgent({
   const [canReplay, setCanReplay] = useState(false);
 
   const languageRef = useRef<LanguageCode>(language);
+  const assistantModeRef = useRef<VoiceAssistantMode>(assistantMode);
   const reportIdRef = useRef<string | null>(reportId);
   const convIdRef = useRef<string | null>(conversationId);
   const modeRef = useRef<VoiceMode>('gemini_live');
@@ -70,14 +77,43 @@ export function useVoiceAgent({
   const playerRef = useRef<PcmStreamPlayer | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognitionLike | null>(null);
   const mutedRef = useRef(false);
-  const turnsRef = useRef<VoiceTurnItem[]>([]);
+  const turnsRef = useRef<VoiceTurnItem[]>(initialTurns || []);
+
+  const prevPropConvIdRef = useRef<string | null>(conversationId);
+
+  useEffect(() => {
+    const prevPropConvId = prevPropConvIdRef.current;
+    prevPropConvIdRef.current = conversationId;
+
+    if (activeSessionRef.current) return;
+
+    if (conversationId && initialTurns && initialTurns.length > 0) {
+      turnsRef.current = initialTurns;
+      setTurns(initialTurns);
+      setCanReplay(
+        initialTurns.some((item) => item.role === 'assistant' && item.content.trim().length > 0),
+      );
+    } else if (prevPropConvId && !conversationId) {
+      turnsRef.current = [];
+      setTurns([]);
+      setCanReplay(false);
+    }
+  }, [conversationId, initialTurns]);
 
   useEffect(() => {
     languageRef.current = language;
   }, [language]);
 
   useEffect(() => {
-    reportIdRef.current = reportId || null;
+    if (!activeSessionRef.current) {
+      assistantModeRef.current = assistantMode;
+    }
+  }, [assistantMode]);
+
+  useEffect(() => {
+    if (!activeSessionRef.current) {
+      reportIdRef.current = reportId || null;
+    }
   }, [reportId]);
 
   useEffect(() => {
@@ -180,9 +216,11 @@ export function useVoiceAgent({
           method: 'POST',
           body: JSON.stringify({
             conversation_id: convIdRef.current,
-            report_id: reportIdRef.current,
+            report_id:
+              assistantModeRef.current === 'health_companion' ? null : reportIdRef.current,
             language: languageRef.current,
             message: trimmed,
+            assistant_mode: assistantModeRef.current,
           }),
         });
 
@@ -202,6 +240,7 @@ export function useVoiceAgent({
           language: assistantMsg.language,
           emergency_triggered: assistantMsg.emergency_triggered,
           sources: assistantMsg.sources,
+          evidence_references: assistantMsg.evidence_references || [],
         });
 
         updateVoiceState('speaking');
@@ -425,6 +464,9 @@ export function useVoiceAgent({
             const outText = String(msg.output_transcript || '').trim();
             const emergency = Boolean(msg.emergency_triggered);
             const sources = Array.isArray(msg.sources) ? msg.sources : [];
+            const evidenceRefs = Array.isArray(msg.evidence_references)
+              ? (msg.evidence_references as HealthHistoryEvidenceRef[])
+              : [];
 
             if (typeof msg.conversation_id === 'string' && msg.conversation_id) {
               convIdRef.current = msg.conversation_id;
@@ -452,6 +494,7 @@ export function useVoiceAgent({
                 language: languageRef.current,
                 emergency_triggered: emergency,
                 sources: sources as VoiceTurnItem['sources'],
+                evidence_references: evidenceRefs,
               });
             }
             setLiveInputText('');
@@ -525,10 +568,14 @@ export function useVoiceAgent({
                 const fresh = await apiRequest<VoiceSessionResponse>('/api/voice/sessions', {
                   method: 'POST',
                   body: JSON.stringify({
-                    report_id: reportIdRef.current,
+                    report_id:
+                      assistantModeRef.current === 'health_companion'
+                        ? null
+                        : reportIdRef.current,
                     conversation_id: convIdRef.current,
                     language: languageRef.current,
                     preferred_mode: 'gemini_live',
+                    assistant_mode: assistantModeRef.current,
                   }),
                 });
                 await connectGeminiLive(fresh);
@@ -568,10 +615,12 @@ export function useVoiceAgent({
       const session = await apiRequest<VoiceSessionResponse>('/api/voice/sessions', {
         method: 'POST',
         body: JSON.stringify({
-          report_id: reportIdRef.current,
+          report_id:
+            assistantModeRef.current === 'health_companion' ? null : reportIdRef.current,
           conversation_id: convIdRef.current,
           language: languageRef.current,
           preferred_mode: 'auto',
+          assistant_mode: assistantModeRef.current,
         }),
       });
 

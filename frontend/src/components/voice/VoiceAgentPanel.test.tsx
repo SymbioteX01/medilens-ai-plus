@@ -364,4 +364,158 @@ describe('VoiceAgentPanel & voiceAudio', () => {
     );
     expect(screen.getByTestId('voice-orb')).toHaveAttribute('data-voice-state', 'error');
   });
+
+  it('supports Health Companion mode empty state, active session mode lock, evidence references, and Urdu RTL', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/voice/health-history/context')) {
+        return new Response(
+          JSON.stringify({
+            total_reports: 2,
+            reports_with_dates: 2,
+            reports_missing_dates: 0,
+            unique_biomarkers_count: 2,
+            verified_observations_count: 4,
+            unverified_observations_count: 0,
+            comparable_trends_count: 1,
+            top_biomarkers: ['Hemoglobin (Hb)'],
+            latest_report_id: 'rep-2',
+            latest_report_title: 'Sep CBC',
+            latest_report_date: '2026-09-01',
+            insufficient_data_state: null,
+            guidance: 'Loaded 2 reports.',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/voice/sessions')) {
+        return new Response(
+          JSON.stringify({
+            session_token: 'hc-tok-1',
+            ws_path: '/api/voice/live',
+            mode: 'gemini_live',
+            assistant_mode: 'health_companion',
+            live_available: true,
+            live_model: 'gemini-3.1-flash-live-preview',
+            language: 'en',
+            language_name: 'English',
+            report_id: null,
+            report_title: null,
+            conversation_id: null,
+            history_reports_count: 2,
+            history_verified_trends_count: 1,
+            expires_in_seconds: 300,
+            disclaimer: 'Educational only.',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    render(
+      <LanguageProvider>
+        <VoiceAgentPanel reportId="rep-1" reportTitle="July CBC" />
+      </LanguageProvider>,
+    );
+
+    const companionBtn = screen.getByRole('button', { name: /Health Companion/i });
+    const reportBtn = screen.getByRole('button', { name: /Report Assistant/i });
+    fireEvent.click(companionBtn);
+
+    expect(await screen.findByText(/2 reports/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 verified trends/i)).toBeInTheDocument();
+    expect(screen.getByText(/Give me an overview of all my reports/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Conversation/i }));
+    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+
+    const sessionCall = fetchSpy.mock.calls.find(([u]) =>
+      String(u).includes('/api/voice/sessions'),
+    );
+    expect(sessionCall).toBeDefined();
+    expect(String(sessionCall?.[1]?.body)).toContain('"assistant_mode":"health_companion"');
+
+    const ws = MockWebSocket.instances[0];
+    await act(async () => {
+      ws.triggerOpen();
+      ws.triggerMessage({
+        type: 'ready',
+        mode: 'gemini_live',
+        assistant_mode: 'health_companion',
+        language: 'en',
+      });
+    });
+
+    // Mode selector is locked while live session is active
+    expect(reportBtn).toBeDisabled();
+    expect(companionBtn).toBeDisabled();
+
+    // Turn completes with clickable evidence references
+    await act(async () => {
+      ws.triggerMessage({
+        type: 'turn_complete',
+        conversation_id: 'conv-hc',
+        assistant_mode: 'health_companion',
+        input_transcript: 'Give me an overview of all my reports',
+        output_transcript: 'Hemoglobin changed from 10.0 g/dL to 11.5 g/dL.',
+        emergency_triggered: false,
+        sources: [],
+        evidence_references: [
+          {
+            report_id: 'rep-1',
+            report_title: 'July CBC',
+            report_date: '2026-07-01',
+            has_report_date: true,
+            biomarker: 'Hemoglobin',
+            canonical_name: 'hemoglobin',
+            original_value: '10.0',
+            original_unit: 'g/dL',
+            reference_range: '12.0 - 15.5',
+            confidence: 0.96,
+            is_verified: true,
+          },
+        ],
+      });
+    });
+
+    expect(screen.getByText(/Supporting Report Evidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hemoglobin: 10\.0 g\/dL/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open Report/i })).toHaveAttribute(
+      'href',
+      '/reports/rep-1',
+    );
+  });
+
+  it('shows empty state in Health Companion mode when user has 0 reports', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          total_reports: 0,
+          reports_with_dates: 0,
+          reports_missing_dates: 0,
+          unique_biomarkers_count: 0,
+          verified_observations_count: 0,
+          unverified_observations_count: 0,
+          comparable_trends_count: 0,
+          top_biomarkers: [],
+          latest_report_id: null,
+          latest_report_title: null,
+          latest_report_date: null,
+          insufficient_data_state: 'no_reports',
+          guidance: 'Upload a report.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <LanguageProvider>
+        <VoiceAgentPanel />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Health Companion/i }));
+    expect(await screen.findByText(/No historical medical reports found/i)).toBeInTheDocument();
+  });
 });

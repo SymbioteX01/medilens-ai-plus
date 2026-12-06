@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
+  ExternalLink,
+  FileText,
+  History,
   MessageSquare,
   MessageSquarePlus,
   Mic,
@@ -17,6 +20,7 @@ import type {
   ConversationDetail,
   ConversationSummary,
   MedicalReportSummary,
+  VoiceAssistantMode,
 } from '../types/api';
 import { AppShell } from '../components/layout/AppShell';
 import { Alert, Badge, Button, Card, Skeleton } from '../components/ui/Primitives';
@@ -28,8 +32,11 @@ export const AssistantPage: React.FC = () => {
   const initialReportId = searchParams.get('report') || '';
   const initialConvId = searchParams.get('conversation') || '';
   const initialMode = searchParams.get('mode') === 'voice' ? 'voice' : 'text';
+  const initialCompanionMode: VoiceAssistantMode =
+    searchParams.get('companion') === 'history' ? 'health_companion' : 'report_assistant';
 
   const [assistantMode, setAssistantMode] = useState<'text' | 'voice'>(initialMode);
+  const [companionMode, setCompanionMode] = useState<VoiceAssistantMode>(initialCompanionMode);
 
   const [reports, setReports] = useState<MedicalReportSummary[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -57,9 +64,30 @@ export const AssistantPage: React.FC = () => {
     setMessages(detail.messages);
     if (detail.report_id) {
       setSelectedReportId(detail.report_id);
+      setCompanionMode('report_assistant');
+    } else if (
+      detail.messages.some(
+        (m) => m.evidence_references && m.evidence_references.length > 0,
+      )
+    ) {
+      setCompanionMode('health_companion');
     }
     setShowEmergency(detail.messages.some((m) => m.emergency_triggered));
   }, []);
+
+  const voiceInitialTurns = useMemo(
+    () =>
+      messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        language: m.language,
+        emergency_triggered: m.emergency_triggered,
+        sources: m.sources,
+        evidence_references: m.evidence_references || [],
+      })),
+    [messages],
+  );
 
   useEffect(() => {
     let active = true;
@@ -119,9 +147,11 @@ export const AssistantPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           conversation_id: activeConvId,
-          report_id: selectedReportId || null,
+          report_id:
+            companionMode === 'health_companion' ? null : selectedReportId || null,
           language,
           message: text,
+          assistant_mode: companionMode,
         }),
       });
 
@@ -192,26 +222,60 @@ export const AssistantPage: React.FC = () => {
           {/* Sidebar: Context & History */}
           <div className="space-y-4">
             <Card padding="sm">
-              <label
-                htmlFor="chat-report-context"
-                className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-ink-muted"
-              >
-                {t.chat.selectReportContext}
-              </label>
-              <select
-                id="chat-report-context"
-                value={selectedReportId}
-                onChange={(e) => setSelectedReportId(e.target.value)}
-                className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3 py-2 text-sm font-medium text-ink-primary focus:border-teal-deep focus:outline-none"
-              >
-                <option value="">{t.chat.noReportContext}</option>
-                {reports.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </select>
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t.voice.assistantModeLabel}
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#D7D0C0] bg-ivory-soft/60 p-1">
+                <button
+                  type="button"
+                  onClick={() => setCompanionMode('report_assistant')}
+                  className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
+                    companionMode === 'report_assistant'
+                      ? 'bg-teal-deep text-white'
+                      : 'text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t.voice.modeReportAssistant}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompanionMode('health_companion')}
+                  className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
+                    companionMode === 'health_companion'
+                      ? 'bg-teal-deep text-white'
+                      : 'text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t.voice.modeHealthCompanion}</span>
+                </button>
+              </div>
             </Card>
+
+            {companionMode === 'report_assistant' && (
+              <Card padding="sm">
+                <label
+                  htmlFor="chat-report-context"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-ink-muted"
+                >
+                  {t.chat.selectReportContext}
+                </label>
+                <select
+                  id="chat-report-context"
+                  value={selectedReportId}
+                  onChange={(e) => setSelectedReportId(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D0C0] bg-white px-3 py-2 text-sm font-medium text-ink-primary focus:border-teal-deep focus:outline-none"
+                >
+                  <option value="">{t.chat.noReportContext}</option>
+                  {reports.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                    </option>
+                  ))}
+                </select>
+              </Card>
+            )}
 
             <Card padding="sm">
               <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
@@ -262,6 +326,9 @@ export const AssistantPage: React.FC = () => {
                 reports.find((r) => r.id === selectedReportId)?.title || null
               }
               conversationId={activeConvId}
+              initialTurns={activeConvId ? voiceInitialTurns : undefined}
+              assistantMode={companionMode}
+              onAssistantModeChange={setCompanionMode}
               onConversationCreated={(cid) => {
                 setActiveConvId(cid);
                 void loadSidebar();
@@ -325,6 +392,43 @@ export const AssistantPage: React.FC = () => {
                           ))}
                         </div>
                       )}
+
+                      {msg.role === 'assistant' &&
+                        msg.evidence_references &&
+                        msg.evidence_references.length > 0 && (
+                          <div className="mt-2.5 space-y-1.5 border-t border-[#DFD8C8] pt-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
+                              {t.voice.evidenceHeading}
+                            </p>
+                            <div className="grid gap-1.5 sm:grid-cols-2">
+                              {msg.evidence_references.map((ev, idx) => (
+                                <div
+                                  key={`${ev.report_id}-${ev.canonical_name}-${idx}`}
+                                  className="flex items-start justify-between gap-2 rounded-xl border border-[#DFD8C8] bg-white p-2 text-[11px]"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate font-bold text-ink-primary">
+                                      {ev.biomarker}: {ev.original_value} {ev.original_unit || ''}
+                                    </p>
+                                    <p className="truncate text-ink-secondary">
+                                      {ev.report_title} • {ev.report_date || 'Date missing'}
+                                    </p>
+                                    {ev.reference_range && (
+                                      <p className="text-ink-muted">Ref: {ev.reference_range}</p>
+                                    )}
+                                  </div>
+                                  <Link
+                                    to={`/reports/${ev.report_id}`}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-tint px-2 py-1 font-bold text-teal-deep hover:underline"
+                                  >
+                                    <span>{t.voice.evidenceOpenReport}</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </Link>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                       {msg.role === 'assistant' && msg.sources.length > 0 && (
                         <div className="mt-2 border-t border-[#DFD8C8] pt-2 text-xs text-ink-muted">

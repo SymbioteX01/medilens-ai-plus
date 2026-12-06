@@ -260,6 +260,18 @@ export interface TranslationDictionary {
     connDisconnected: string;
     typeFallbackPlaceholder: string;
     privacyNote: string;
+    assistantModeLabel: string;
+    modeReportAssistant: string;
+    modeHealthCompanion: string;
+    modeReportDesc: string;
+    modeCompanionDesc: string;
+    modeLockedHint: string;
+    historyLoading: string;
+    historyEmptyTitle: string;
+    historyEmptyDesc: string;
+    historySummaryLabel: string;
+    evidenceHeading: string;
+    evidenceOpenReport: string;
   };
   trends: {
     pageTitle: string;

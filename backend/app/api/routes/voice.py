@@ -9,6 +9,7 @@ from app.core.rate_limit import rate_limiter
 from app.db.base import get_db
 from app.db.models import Profile
 from app.schemas.voice import (
+    HealthHistoryContextSummary,
     VoiceCapabilitiesResponse,
     VoiceMode,
     VoiceSessionCreateRequest,
@@ -16,6 +17,7 @@ from app.schemas.voice import (
 )
 from app.services.ai_engine import EDUCATIONAL_DISCLAIMER, _normalize_gemini_model
 from app.services.chat_service import resolve_authorized_chat_context
+from app.services.health_history_service import build_health_history_context
 from app.services.voice_service import (
     LiveUpstreamConnector,
     bridge_gemini_live_session,
@@ -46,6 +48,15 @@ def get_voice_capabilities(
     )
 
 
+@router.get("/health-history/context", response_model=HealthHistoryContextSummary)
+def get_voice_health_history_context(
+    current_user: Profile = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ctx = build_health_history_context(db, current_user.id)
+    return ctx.summary
+
+
 @router.post("/sessions", response_model=VoiceSessionCreateResponse)
 def create_voice_session(
     payload: VoiceSessionCreateRequest,
@@ -61,12 +72,26 @@ def create_voice_session(
 
     rate_limiter.check(f"ai:{current_user.id}", settings.rate_limit_ai_per_hour)
 
-    conv, report, _measurements, _history = resolve_authorized_chat_context(
-        db=db,
-        user_id=current_user.id,
-        conversation_id=payload.conversation_id,
-        report_id=payload.report_id,
-    )
+    history_reports_count = 0
+    history_verified_trends_count = 0
+    if payload.assistant_mode == "health_companion":
+        conv, _unused_report, _measurements, _history = resolve_authorized_chat_context(
+            db=db,
+            user_id=current_user.id,
+            conversation_id=payload.conversation_id,
+            report_id=None,
+        )
+        report = None
+        history_ctx = build_health_history_context(db, current_user.id)
+        history_reports_count = history_ctx.summary.total_reports
+        history_verified_trends_count = history_ctx.verified_trends_count
+    else:
+        conv, report, _measurements, _history = resolve_authorized_chat_context(
+            db=db,
+            user_id=current_user.id,
+            conversation_id=payload.conversation_id,
+            report_id=payload.report_id,
+        )
 
     live_available = settings.is_gemini_live_configured
     if payload.preferred_mode == "gemini_live" and not live_available:
@@ -97,12 +122,14 @@ def create_voice_session(
         language=payload.language,
         mode=mode,
         ttl_seconds=settings.voice_session_ttl_seconds,
+        assistant_mode=payload.assistant_mode,
     )
 
     return VoiceSessionCreateResponse(
         session_token=record.token,
         ws_path="/api/voice/live",
         mode=mode,
+        assistant_mode=record.assistant_mode,
         live_available=live_available,
         live_model=_normalize_gemini_model(settings.gemini_live_model) if live_available else None,
         language=payload.language,
@@ -110,6 +137,8 @@ def create_voice_session(
         report_id=record.report_id,
         report_title=report.title if report else None,
         conversation_id=record.conversation_id,
+        history_reports_count=history_reports_count,
+        history_verified_trends_count=history_verified_trends_count,
         expires_in_seconds=settings.voice_session_ttl_seconds,
         disclaimer=EDUCATIONAL_DISCLAIMER,
     )

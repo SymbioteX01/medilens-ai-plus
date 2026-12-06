@@ -115,6 +115,7 @@ export interface ChatMessageItem {
   emergency_triggered: boolean;
   referenced_tests: string[];
   sources: MedicalSourceRef[];
+  evidence_references?: HealthHistoryEvidenceRef[];
   created_at: string;
 }
 
@@ -161,6 +162,37 @@ export interface ComparisonResult {
 }
 
 export type VoiceMode = 'gemini_live' | 'fallback_pipeline';
+export type VoiceAssistantMode = 'report_assistant' | 'health_companion';
+
+export interface HealthHistoryEvidenceRef {
+  report_id: string;
+  report_title: string;
+  report_date: string | null;
+  has_report_date: boolean;
+  biomarker: string;
+  canonical_name: string;
+  original_value: string;
+  original_unit: string | null;
+  reference_range: string | null;
+  confidence: number;
+  is_verified: boolean;
+}
+
+export interface HealthHistoryContextSummary {
+  total_reports: number;
+  reports_with_dates: number;
+  reports_missing_dates: number;
+  unique_biomarkers_count: number;
+  verified_observations_count: number;
+  unverified_observations_count: number;
+  comparable_trends_count: number;
+  top_biomarkers: string[];
+  latest_report_id: string | null;
+  latest_report_title: string | null;
+  latest_report_date: string | null;
+  insufficient_data_state: string | null;
+  guidance: string;
+}
 
 export type VoiceState =
   | 'idle'
@@ -176,6 +208,7 @@ export interface VoiceSessionResponse {
   session_token: string;
   ws_path: string;
   mode: VoiceMode;
+  assistant_mode?: VoiceAssistantMode;
   live_available: boolean;
   live_model: string | null;
   language: LanguageCode;
@@ -183,6 +216,8 @@ export interface VoiceSessionResponse {
   report_id: string | null;
   report_title: string | null;
   conversation_id: string | null;
+  history_reports_count?: number;
+  history_verified_trends_count?: number;
   expires_in_seconds: number;
   disclaimer: string;
 }
@@ -211,6 +246,7 @@ export interface VoiceTurnItem {
   language: LanguageCode;
   emergency_triggered: boolean;
   sources: MedicalSourceRef[];
+  evidence_references?: HealthHistoryEvidenceRef[];
   interrupted?: boolean;
 }
 
