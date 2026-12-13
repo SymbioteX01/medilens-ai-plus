@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, Loader2, RefreshCw, X } from 'lucide-react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -40,6 +40,7 @@ export const Button: React.FC<ButtonProps> = ({
     <button
       className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...rest}
     >
       {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : icon}
@@ -226,22 +227,44 @@ export function SegmentedTabs<T extends string>({
   ariaLabel: string;
   className?: string;
 }) {
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (items.length === 0) return;
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % items.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + items.length) % items.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = items.length - 1;
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      onChange(items[nextIndex].id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
+
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
       className={`flex flex-wrap gap-1.5 rounded-2xl border border-[#E3E6E1] bg-white p-1.5 shadow-card ${className}`}
     >
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const active = item.id === activeId;
         return (
           <button
             key={item.id}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.id)}
-            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all ${
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-brand focus-visible:ring-offset-1 ${
               active
                 ? 'bg-emerald-brand text-white shadow-sm'
                 : 'text-ink-secondary hover:bg-ivory-soft/80 hover:text-ink-primary'
@@ -277,6 +300,9 @@ export const Tooltip: React.FC<{
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}
       onBlur={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
     >
       {children}
       {open && (
@@ -367,6 +393,8 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   maxWidthClass?: string;
 }> = ({ open, onClose, title, subtitle, children, maxWidthClass = 'max-w-2xl' }) => {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -383,7 +411,7 @@ export const Modal: React.FC<{
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/50 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -393,7 +421,7 @@ export const Modal: React.FC<{
       >
         <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#E3E6E1] pb-4">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-lg sm:text-xl font-bold text-ink-primary">
+            <h2 id={titleId} className="text-lg sm:text-xl font-bold text-ink-primary">
               {title}
             </h2>
             {subtitle && <p className="mt-1 text-sm text-ink-secondary">{subtitle}</p>}

@@ -56,6 +56,19 @@ export const AppShell: React.FC<AppShellProps> = ({
     setNotifOpen(false);
   }, [location.pathname, location.search]);
 
+  // Allow Escape key to dismiss mobile drawer and notification popover
+  useEffect(() => {
+    if (!drawerOpen && !notifOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen, notifOpen]);
+
   // Apply persisted accessibility text scale if chosen in Settings
   useEffect(() => {
     const scale = localStorage.getItem('medilens_text_scale');
@@ -177,7 +190,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             type="button"
             onClick={() => setDrawerOpen(false)}
             className="rounded-xl p-1.5 text-ink-muted hover:bg-ivory-soft lg:hidden"
-            aria-label="Close navigation menu"
+            aria-label={t.common.close}
           >
             <X className="h-5 w-5" />
           </button>
@@ -190,6 +203,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Link
                 key={item.to + item.label}
                 to={item.to}
+                aria-current={item.active ? 'page' : undefined}
                 className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all ${
                   item.active
                     ? 'bg-emerald-brand text-white shadow-sm'
@@ -242,7 +256,13 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Mobile Slide-Over Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Primary navigation"
+          className="fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
             className="fixed inset-0 bg-ink-primary/40 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
@@ -265,6 +285,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onClick={() => setDrawerOpen(true)}
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#CFD6CF] bg-white text-ink-primary hover:border-emerald-brand lg:hidden"
                 aria-label="Open navigation menu"
+                aria-expanded={drawerOpen}
+                aria-controls="mobile-nav-drawer"
               >
                 <Menu className="h-5 w-5" />
               </button>
