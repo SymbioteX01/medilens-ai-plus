@@ -15,16 +15,18 @@ export const ForgotPasswordPage: React.FC = () => {
   const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailError(null);
     setSentMessage(null);
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(t.auth.errInvalidEmail);
+      setEmailError(t.auth.errInvalidEmail);
       return;
     }
 
@@ -79,9 +81,15 @@ export const ForgotPasswordPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <Input
               label={t.auth.email}
+              name="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              error={emailError}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError(null);
+                if (error) setError(null);
+              }}
               placeholder="name@example.com"
               required
             />

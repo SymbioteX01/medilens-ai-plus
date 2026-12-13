@@ -29,18 +29,21 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailError(null);
+    setPasswordError(null);
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(t.auth.errInvalidEmail);
-      return;
-    }
-    if (!password) {
-      setError(t.auth.errPasswordShort);
+    const invalidEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+    const missingPassword = !password;
+    if (invalidEmail || missingPassword) {
+      if (invalidEmail) setEmailError(t.auth.errInvalidEmail);
+      if (missingPassword) setPasswordError(t.auth.errPasswordShort);
       return;
     }
 
@@ -117,7 +120,12 @@ export const LoginPage: React.FC = () => {
               name="email"
               autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              error={emailError}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError(null);
+                if (error) setError(null);
+              }}
               placeholder="name@example.com"
               required
             />
@@ -128,7 +136,12 @@ export const LoginPage: React.FC = () => {
               name="password"
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              error={passwordError}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordError) setPasswordError(null);
+                if (error) setError(null);
+              }}
               required
               rightElement={
                 <button

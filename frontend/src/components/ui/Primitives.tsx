@@ -81,7 +81,11 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, hint, rightElement, id, className = '', ...rest }, ref) => {
-    const inputId = id || rest.name || label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id || rest.name || generatedId;
+    const errorId = `${inputId}-error`;
+    const hintId = `${inputId}-hint`;
+    const describedBy = error ? errorId : hint ? hintId : undefined;
     return (
       <div className="space-y-1.5">
         {label && (
@@ -97,15 +101,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               error ? 'border-terracotta' : 'border-[#CFD6CF]'
             } ${rightElement ? 'pe-11' : ''} ${className}`}
             aria-invalid={Boolean(error)}
+            aria-describedby={describedBy}
             {...rest}
           />
           {rightElement && (
             <div className="absolute inset-y-0 end-0 flex items-center pe-3">{rightElement}</div>
           )}
         </div>
-        {hint && !error && <p className="text-xs text-ink-muted">{hint}</p>}
+        {hint && !error && (
+          <p id={hintId} className="text-xs text-ink-muted">
+            {hint}
+          </p>
+        )}
         {error && (
-          <p className="text-xs font-medium text-terracotta" role="alert">
+          <p id={errorId} className="text-xs font-medium text-terracotta" role="alert">
             {error}
           </p>
         )}
@@ -123,7 +132,11 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ({ label, error, hint, id, className = '', children, ...rest }, ref) => {
-    const selectId = id || rest.name || label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const selectId = id || rest.name || generatedId;
+    const errorId = `${selectId}-error`;
+    const hintId = `${selectId}-hint`;
+    const describedBy = error ? errorId : hint ? hintId : undefined;
     return (
       <div className="space-y-1.5">
         {label && (
@@ -138,13 +151,18 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             error ? 'border-terracotta' : 'border-[#CFD6CF]'
           } ${className}`}
           aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
           {...rest}
         >
           {children}
         </select>
-        {hint && !error && <p className="text-xs text-ink-muted">{hint}</p>}
+        {hint && !error && (
+          <p id={hintId} className="text-xs text-ink-muted">
+            {hint}
+          </p>
+        )}
         {error && (
-          <p className="text-xs font-medium text-terracotta" role="alert">
+          <p id={errorId} className="text-xs font-medium text-terracotta" role="alert">
             {error}
           </p>
         )}
