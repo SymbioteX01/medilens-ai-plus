@@ -4,9 +4,11 @@ import {
   ArrowRight,
   FileText,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../services/apiClient';
@@ -96,8 +98,18 @@ export const ReportsPage: React.FC = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.upload.reportTitlePlaceholder}
-              className="ps-10"
+              className={query ? 'pe-10 ps-10' : 'ps-10'}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={t.common.close}
+                className="absolute end-2.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted hover:bg-ivory-soft hover:text-ink-primary"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
           <SegmentedTabs
             ariaLabel={t.dashboard.recentReports}
@@ -151,7 +163,7 @@ export const ReportsPage: React.FC = () => {
               </Card>
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : reports.length === 0 ? (
           <EmptyState
             icon={<FileText className="h-7 w-7" />}
             title={t.dashboard.emptyTitle}
@@ -160,6 +172,24 @@ export const ReportsPage: React.FC = () => {
               <Link to="/reports/upload">
                 <Button icon={<Plus className="h-4 w-4" />}>{t.dashboard.uploadCta}</Button>
               </Link>
+            }
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Search className="h-7 w-7" />}
+            title={t.dashboard.recentReports}
+            description={`${reports.length} ${t.dashboard.totalReports}`}
+            action={
+              <Button
+                variant="outline"
+                icon={<RotateCcw className="h-4 w-4" />}
+                onClick={() => {
+                  setQuery('');
+                  setFilter('all');
+                }}
+              >
+                {t.common.retry}
+              </Button>
             }
           />
         ) : (

@@ -483,7 +483,14 @@ export const DashboardPage: React.FC = () => {
                 </Link>
               </div>
               {conversations.length === 0 ? (
-                <p className="text-xs text-ink-muted">{t.chat.emptyState}</p>
+                <div className="rounded-xl border border-dashed border-[#CFD6CF] bg-ivory-paper p-3.5 text-center">
+                  <p className="text-xs text-ink-muted">{t.chat.emptyState}</p>
+                  <Link to="/assistant" className="mt-2.5 inline-block">
+                    <Button variant="outline" size="sm" icon={<MessageSquare className="h-3.5 w-3.5" />}>
+                      {t.chat.newChat}
+                    </Button>
+                  </Link>
+                </div>
               ) : (
                 <ul className="space-y-2">
                   {conversations.slice(0, 4).map((c) => (
