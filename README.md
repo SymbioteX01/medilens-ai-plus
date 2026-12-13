@@ -66,21 +66,21 @@ Diagnostic lab reports are written in dense clinical shorthand and almost exclus
 ## Feature Showcase
 
 > [!NOTE]
-> **Deployment Parity Notice:** The **Conversational Voice Agent** and updated Gemini Live integration are implemented and verified on the repository `main` branch, and have **not yet been deployed** to the live Vercel/Render production demo (`https://arya-hazel-tau.vercel.app/`). The table below distinguishes live production capabilities from repository-ready capabilities.
+> **Production Deployment Status:** The redesigned MediLens AI+ frontend (Vercel) and memory-bounded OCR/clinical extraction backend (Render) are deployed from `main`, including Health Trend Intelligence, Health Companion, Conversational Voice Agent, and 13-language / Urdu RTL support.
 
 | Capability | Status | Live Demo | Repository (`main`) |
 | :--- | :--- | :---: | :---: |
 | **Report Upload & Magic-Byte Validation** (`PDF`, `JPG`, `JPEG`, `PNG`) | Production | Live | Included |
-| **PDF & OCR Table Extraction** (PyMuPDF + RapidOCR + Indian number parsing) | Production | Live | Included |
+| **PDF & OCR Table Extraction** (PyMuPDF + bounded RapidOCR + clinical section parsing) | Production | Live | Included |
 | **AI Report Explanations** (Structured JSON, MedlinePlus/NIH grounded) | Production | Live | Included |
 | **Explain Anything** (6-part plain-language breakdown per biomarker) | Production | Live | Included |
 | **13 Indian Languages + True Urdu RTL** (UI & AI output) | Production | Live | Included |
-| **Multilingual Text Assistant** (Report-grounded Q&A + emergency triage) | Production | Live | Included |
+| **Multilingual Health Companion** (Report-grounded Q&A, evidence cards + emergency triage) | Production | Live | Included |
 | **Health Progress Comparisons** (Unit-safe multi-report Recharts trends) | Production | Live | Included |
-| **Health Trend Intelligence** (Timeline, Biomarker Explorer, 2-Report Comparison, Verified-Only AI Trend Notes) | Repository Ready | Pending Deploy | Included |
+| **Health Trend Intelligence** (Timeline, Biomarker Explorer, 2-Report Comparison, Verified-Only AI Trend Notes) | Production | Live | Included |
 | **PDF Summary Export** (Downloadable ReportLab report summary) | Production | Live | Included |
-| **Gemini Live Voice Agent** (`gemini-3.1-flash-live-preview` bidirectional PCM WS) | Repository Ready | Pending Deploy | Included |
-| **Voice Fallback Pipeline** (`SpeechRecognition` → `/api/chat/message` → `speechSynthesis`) | Repository Ready | Pending Deploy | Included |
+| **Gemini Live Voice Agent** (`gemini-3.1-flash-live-preview` bidirectional PCM WS) | Production | Live | Included |
+| **Voice Fallback Pipeline** (`SpeechRecognition` → `/api/chat/message` → `speechSynthesis`) | Production | Live | Included |
 
 <details>
 <summary><strong>Deep Dive: Supported Languages, Extraction Intelligence & Voice Capabilities</strong></summary>
@@ -217,22 +217,22 @@ sequenceDiagram
 HealGen/
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes/          # auth, profile, reports, chat, voice, health endpoints
+│   │   ├── api/routes/          # auth, profile, reports, trends, chat, voice, health endpoints
 │   │   ├── core/                # config (Pydantic settings), security, rate limiting
 │   │   ├── db/                  # SQLAlchemy base, models, Supabase/local storage backends
-│   │   ├── schemas/             # Request/response Pydantic models (incl. voice)
-│   │   └── services/            # ai_engine, voice_service, chat_service, document_processor, medical_extractor, knowledge_base, comparison_service, pdf_export
-│   ├── tests/                   # Pytest suite (auth, security isolation, OCR, AI safety, voice)
+│   │   ├── schemas/             # Request/response Pydantic models (incl. trends, voice)
+│   │   └── services/            # ai_engine, voice_service, chat_service, health_history_service, document_processor, medical_extractor, knowledge_base, comparison_service, trend_service, pdf_export
+│   ├── tests/                   # Pytest suite (auth, security isolation, scanned/clinical OCR, trends, companion, voice)
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
 │   ├── public/favicon.svg       # MediLens AI+ SVG mark
 │   ├── src/
-│   │   ├── components/          # UI primitives, layout, illustrations, voice/VoiceAgentPanel
+│   │   ├── components/          # ui/Primitives, EvidenceCard, layout/AppShell, illustrations, voice/VoiceAgentPanel
 │   │   ├── context/             # AuthContext & LanguageContext (13 languages + RTL)
 │   │   ├── hooks/               # useVoiceAgent lifecycle, reconnect & interrupt hook
-│   │   ├── i18n/                # 13 locale dictionaries + completeness tests
-│   │   ├── pages/               # Landing, Auth, Onboarding, Dashboard, Upload, ReportDetail, Assistant, Progress, Profile
+│   │   ├── i18n/                # 13 locale dictionaries + completeness tests (i18n.test, MultilingualUi.test)
+│   │   ├── pages/               # Landing, Auth, Onboarding, Dashboard, Upload, Reports, ReportDetail, Assistant, Progress, Profile
 │   │   ├── services/            # apiClient (REST + WS URL helpers) & supabaseClient
 │   │   └── utils/               # voiceAudio (16 kHz mic PCM capture, 24 kHz player, STT/TTS)
 │   ├── package.json
@@ -350,21 +350,17 @@ npm test
 
 ## Roadmap
 
-### Completed (Live in Production Demo)
+### Completed & Deployed
 - [x] Supabase Auth, PostgreSQL schema with RLS, and private report storage
-- [x] PDF & image upload validation, PyMuPDF + RapidOCR extraction, and Indian numeric/range parsing
+- [x] PDF & image upload validation, memory-bounded PyMuPDF + RapidOCR extraction, universal clinical section parsing, and Indian numeric/range parsing
 - [x] Context-aware AI explanations, Explain Anything modal, and MedlinePlus/NIH source grounding
-- [x] Multilingual text chat assistant with emergency symptom detection
-- [x] Multi-report unit-safe Health Progress charts and ReportLab PDF summary export
-- [x] Full 13-language localization with native scripts and Urdu RTL layout
-
-### Completed on `main` (Pending Production Deployment)
-- [x] Gemini model upgrade to `gemini-3.5-flash-lite` + differentiated `404`/`401`/`403`/`429`/`5xx` error handling
-- [x] Conversational Voice Agent (`gemini-3.1-flash-live-preview` bidirectional streaming + `SpeechRecognition`/`speechSynthesis` fallback)
-- [x] Health Trend Intelligence (chronological report timeline, interactive Biomarker Trend Explorer with explicit unit conversion rules, two-report comparison with difference/% math, and verified-only grounded AI trend explanations)
+- [x] Multilingual Health Companion with longitudinal evidence cards and emergency symptom detection
+- [x] Health Trend Intelligence (chronological report timeline, interactive Biomarker Trend Explorer with explicit unit conversion rules, two-report comparison, and verified-only AI trend explanations)
+- [x] ReportLab PDF summary export and full 13-language UI/AI localization with native scripts and Urdu RTL layout
+- [x] Redesigned MediLens AI+ frontend design system (`Primitives`, `AppShell`, mobile drawer, accessible dark teal / warm ivory healthcare palette)
+- [x] Gemini model integration (`gemini-3.5-flash-lite` + `gemini-3.1-flash-live-preview` Voice Agent WS + `SpeechRecognition`/`speechSynthesis` fallback)
 
 ### Planned Future Improvements
-- [ ] Deploy Voice Agent backend + frontend updates to Render and Vercel (`GEMINI_MODEL` & `GEMINI_LIVE_MODEL`)
 - [ ] Live browser microphone/speaker end-to-end validation across mobile Safari, Chrome, and Firefox
 - [ ] Full Indic script font embedding in ReportLab PDF exports (replacing Helvetica Latin-1 fallback)
 - [ ] Shared Redis/database-backed session store for multi-worker horizontal scaling of WebSocket voice sessions
