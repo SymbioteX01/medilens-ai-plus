@@ -125,10 +125,31 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
+          <div
+            className="space-y-3"
+            role="status"
+            aria-busy="true"
+            aria-live="polite"
+          >
+            <span className="sr-only">{t.common.loading}</span>
+            {[0, 1, 2].map((idx) => (
+              <Card key={idx} padding="sm">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-5 w-48 max-w-full" />
+                      <Skeleton className="h-3.5 w-64 max-w-full" />
+                      <div className="flex gap-2">
+                        <Skeleton className="h-5 w-20 rounded-full" />
+                        <Skeleton className="h-5 w-24 rounded-full" />
+                      </div>
+                    </div>
+                  </div>
+                  <Skeleton className="hidden h-9 w-24 rounded-xl sm:block" />
+                </div>
+              </Card>
+            ))}
           </div>
         ) : filtered.length === 0 ? (
           <EmptyState

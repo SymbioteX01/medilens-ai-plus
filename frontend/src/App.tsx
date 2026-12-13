@@ -35,9 +35,23 @@ const ProfilePage = lazy(() =>
 );
 
 const PageLoader = () => (
-  <div className="mx-auto max-w-5xl space-y-4 px-4 py-12">
-    <Skeleton className="h-10 w-64" />
-    <Skeleton className="h-48 w-full" />
+  <div
+    className="mx-auto max-w-5xl space-y-6 px-4 py-12"
+    role="status"
+    aria-busy="true"
+    aria-live="polite"
+  >
+    <span className="sr-only">Loading</span>
+    <div className="space-y-2">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-4 w-80 max-w-full" />
+    </div>
+    <div className="grid gap-4 sm:grid-cols-3">
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+    </div>
+    <Skeleton className="h-48 w-full rounded-2xl" />
   </div>
 );
 
