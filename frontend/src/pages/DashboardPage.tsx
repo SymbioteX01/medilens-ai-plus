@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   FileText,
   HeartHandshake,
@@ -435,6 +436,15 @@ export const DashboardPage: React.FC = () => {
                     icon={<MessageSquare className="h-4 w-4" />}
                   >
                     {t.nav.assistant}
+                  </Button>
+                </Link>
+                <Link to="/evidence">
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    icon={<BookOpen className="h-4 w-4" />}
+                  >
+                    {t.evidence.navTitle}
                   </Button>
                 </Link>
               </div>
