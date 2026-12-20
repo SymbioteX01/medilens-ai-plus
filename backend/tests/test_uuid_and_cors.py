@@ -13,6 +13,7 @@ from app.db.models import (
     Profile,
     Report,
     ReportExplanation,
+    SavedEvidenceReference,
 )
 from app.main import create_app
 from tests.conftest import make_synthetic_report_pdf
@@ -36,6 +37,9 @@ def test_all_uuid_columns_compile_to_postgresql_uuid_not_varchar():
         Message.id,
         Message.conversation_id,
         Message.user_id,
+        SavedEvidenceReference.id,
+        SavedEvidenceReference.user_id,
+        SavedEvidenceReference.report_id,
     ]
     pg_dialect = postgresql.dialect()
     for col in uuid_columns:

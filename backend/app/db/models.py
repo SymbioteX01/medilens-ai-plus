@@ -42,6 +42,9 @@ class Profile(Base):
 
     reports = relationship("Report", back_populates="user", cascade="all, delete-orphan")
     conversations = relationship("Conversation", back_populates="user", cascade="all, delete-orphan")
+    saved_evidence = relationship(
+        "SavedEvidenceReference", back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class LanguagePreference(Base):
@@ -185,3 +188,26 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     conversation = relationship("Conversation", back_populates="messages")
+
+
+class SavedEvidenceReference(Base):
+    __tablename__ = "saved_evidence_references"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    report_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("reports.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    concept: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    claim_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_quality: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="limited_supporting_evidence"
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user = relationship("Profile", back_populates="saved_evidence")
