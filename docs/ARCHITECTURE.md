@@ -24,11 +24,17 @@
    - **Health Companion (`health_history_service.py`, `chat_service.py`)**: Builds compact summaries across the user's authorized report history, flags urgent symptom keywords, and attaches supporting `evidence_references` linked to source reports.
    - **Health Trend Intelligence (`trend_service.py`)**: Normalizes exact 1:1 unit notations (`UNIT_EQUIVALENCE_MAP`), applies only explicit validated unit conversions, displays shared reference bands only when report limits match, separates verified vs. low-confidence/unverified observations, and refuses to fabricate missing trends.
 
-5. **Conversational Voice Agent (`voice_service.py`, `/api/voice/*`, `useVoiceAgent.ts`)**:
+5. **Medical Evidence Explorer (`evidence_registry.py`, `evidence_sources.py`, `evidence_assessment.py`, `evidence_quality.py`, `evidence_mapper.py`, `/api/evidence/*`)**:
+   - **Authoritative Source Registry (`evidence_registry.py`)**: Wraps `knowledge_base.py` without duplicating clinical copy (`22` deduplicated institutional records), validates URLs against approved government/institutional HTTPS domains (`medlineplus.gov`, `nih.gov`, `ncbi.nlm.nih.gov`, `niddk.nih.gov`, `cdc.gov`, `who.int`, `nhs.uk`, `icmr.gov.in`, `mohfw.gov.in`), and leaves unverified publication/review dates `None`.
+   - **External Retrieval & TTL Cache (`evidence_sources.py`, `evidence_cache.py`)**: Queries official MedlinePlus Health Topics Web Service XML and NCBI E-utilities PubMed JSON using sanitized clinical concepts (zero PHI leakage), normalizes/deduplicates citations, caches results cleanly, and degrades gracefully to stale cache or curated NIH/MedlinePlus monographs on timeout/rate-limit/HTTP errors.
+   - **Semantic Mapping & Deterministic Quality Grading (`evidence_assessment.py`, `evidence_mapper.py`, `evidence_quality.py`)**: Separates original report values/ranges, AI explanations, external references, and uncertain OCR items; evaluates multi-token semantic overlap and source conflicts; and assigns one of 6 inspectable quality labels without fabricated percentages.
+   - **PDF & UI Integration (`pdf_export.py`, `EvidenceExplorerPage.tsx`, `ReportEvidenceSection.tsx`, `AssistantPage.tsx`)**: Renders claim-to-source mappings, saved bookmarks (`SavedEvidenceReference`), ReportLab evidence tables, and full 13-language / Urdu RTL support.
+
+6. **Conversational Voice Agent (`voice_service.py`, `/api/voice/*`, `useVoiceAgent.ts`)**:
    - Issues short-lived opaque voice session tokens via `POST /api/voice/sessions` scoped to `user_id`, `assistant_mode` (`report_assistant` or `health_companion`), and optional `report_id`.
    - `WebSocket /api/voice/live` bridges `16 kHz` microphone PCM frames to Gemini Live and streams `24 kHz` audio responses, live transcripts, interruptions, and Health Companion `evidence_references`.
    - When Gemini Live is unavailable, `useVoiceAgent` falls back cleanly to browser `SpeechRecognition` -> `POST /api/chat/message` -> `speechSynthesis`.
 
-6. **Relational Persistence & Private Storage (`backend/app/db/`, `supabase/migrations/`)**:
-   - PostgreSQL stores `profiles`, `language_preferences`, `reports`, `extracted_measurements`, `report_explanations`, `conversations`, and `messages` with Row Level Security (RLS) policies on every table (plus local SQLite + filesystem fallback for `AUTH_PROVIDER=local` development and testing).
+7. **Relational Persistence & Private Storage (`backend/app/db/`, `supabase/migrations/`)**:
+   - PostgreSQL stores `profiles`, `language_preferences`, `reports`, `extracted_measurements`, `report_explanations`, `conversations`, `messages`, and `saved_evidence_references` with Row Level Security (RLS) policies on every table (plus local SQLite + filesystem fallback for `AUTH_PROVIDER=local` development and testing).
    - Private Supabase Storage (`medical-reports` bucket) stores uploaded report binaries under `{user_id}/{report_id}.{ext}`.

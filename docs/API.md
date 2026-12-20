@@ -115,3 +115,25 @@ curl -X POST http://localhost:8000/api/voice/sessions \
   -H "Content-Type: application/json" \
   -d '{"language":"en","assistant_mode":"health_companion"}'
 ```
+
+## Medical Evidence Explorer (`/api/evidence`, Bearer Token Required)
+- `GET /api/evidence/rules` — Return deterministic rules defining all 6 evidence quality classifications (`strong_supporting_evidence`, `limited_supporting_evidence`, `insufficient_evidence`, `conflicting_information`, `unverified`, `source_unavailable`).
+- `GET /api/evidence/sources` — Browse and filter the curated NIH/MedlinePlus/NIDDK registry (`q`, `authority_tier`).
+- `GET /api/evidence/search` — Search across curated and official external MedlinePlus Health Topics & NCBI PubMed E-utilities adapters (`q`, `authority_tier`, `include_external`, `force_refresh`) with TTL caching and automatic fallback.
+- `GET /api/evidence/sources/{source_id}` — Fetch full normalized source metadata, quality classification, and limitations.
+- `GET /api/evidence/reports/{report_id}?language=en` — Map extracted measurements, clinical sections, and cached explanation claims in an owned report to supporting/conflicting sources while preserving raw measurements, units, and uncertainty flags.
+- `POST /api/evidence/reports/{report_id}/refresh` — Bypass stale cache and refresh external source lookups for an owned report (rate-limited).
+- `GET /api/evidence/claims/{claim_id}?report_id=...` — Inspect an individual mapped claim scoped to an owned report.
+- `GET /api/evidence/saved` — List saved evidence references owned by the authenticated user.
+- `POST /api/evidence/saved` — Bookmark an institutional reference or claim-source link (`source_id`, `concept`, optional owned `report_id`).
+- `DELETE /api/evidence/saved/{evidence_id}` — Remove a saved evidence reference owned by the caller.
+
+```bash
+# Search official NIH / MedlinePlus / PubMed evidence
+curl -s "http://localhost:8000/api/evidence/search?q=hemoglobin&include_external=true" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# Inspect claim-to-source mapping for an uploaded report
+curl -s "http://localhost:8000/api/evidence/reports/$REPORT_ID?language=en" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
