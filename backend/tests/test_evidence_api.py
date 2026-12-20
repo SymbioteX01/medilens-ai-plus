@@ -1,3 +1,5 @@
+import fitz
+
 from tests.conftest import make_synthetic_report_pdf
 
 
@@ -175,3 +177,32 @@ def test_saved_evidence_crud_and_cross_user_isolation(test_env):
     deleted = client.delete(f"/api/evidence/saved/{saved_id}", headers=headers_a)
     assert deleted.status_code == 200
     assert client.get("/api/evidence/saved", headers=headers_a).json() == []
+
+
+def test_pdf_export_includes_evidence_sources_classifications_and_disclaimer(test_env):
+    client = test_env["client"]
+    token = _register_and_login(client, "pdf.evidence@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    pdf_bytes = make_synthetic_report_pdf()
+    up = client.post(
+        "/api/reports/upload",
+        headers=headers,
+        files={"file": ("cbc_export.pdf", pdf_bytes, "application/pdf")},
+        data={"title": "CBC Evidence Export"},
+    )
+    report_id = up.json()["id"]
+    client.post(f"/api/reports/{report_id}/explain", headers=headers, json={"language": "en"})
+
+    pdf_resp = client.get(f"/api/reports/{report_id}/export-pdf?language=en", headers=headers)
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF")
+
+    doc = fitz.open(stream=pdf_resp.content, filetype="pdf")
+    full_text = "\n".join(page.get_text("text") for page in doc)
+    assert "Medical Evidence" in full_text
+    assert "Hemoglobin Test" in full_text
+    assert "https://medlineplus.gov/lab-tests/hemoglobin-test/" in full_text
+    assert "Strong Supporting Evidence" in full_text
+    assert "does not diagnose" in full_text.lower()
+

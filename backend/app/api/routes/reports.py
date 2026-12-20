@@ -39,6 +39,7 @@ from app.services.document_processor import (
     extract_document_text,
     validate_uploaded_document,
 )
+from app.services.evidence_mapper import build_report_evidence
 from app.services.medical_extractor import (
     _to_float,
     canonicalize_test_name,
@@ -674,6 +675,7 @@ def export_report_pdf(
     language: str = Query(default="en"),
     current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ):
     report = _get_owned_report(db, report_id, current_user.id)
     measurements = (
@@ -694,7 +696,17 @@ def export_report_pdf(
             .first()
         )
 
-    pdf_bytes = generate_explanation_pdf(report, measurements, explanation, language)
+    evidence_report = build_report_evidence(
+        report,
+        measurements,
+        explanation,
+        language=language,
+        settings=settings,
+        include_external=False,
+    )
+    pdf_bytes = generate_explanation_pdf(
+        report, measurements, explanation, language, evidence_report=evidence_report
+    )
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in report.title)[:50]
     return Response(
         content=pdf_bytes,

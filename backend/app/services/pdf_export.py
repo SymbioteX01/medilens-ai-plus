@@ -9,6 +9,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from app.core.config import LANGUAGE_NAMES
 from app.db.models import ExtractedMeasurement, Report, ReportExplanation
+from app.schemas.evidence import ReportEvidenceResponse
 from app.services.ai_engine import EDUCATIONAL_DISCLAIMER
 
 
@@ -26,11 +27,16 @@ def _safe_ascii_fallback(text: str) -> str:
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
+def _format_quality_label_human(label: str) -> str:
+    return label.replace("_", " ").title()
+
+
 def generate_explanation_pdf(
     report: Report,
     measurements: List[ExtractedMeasurement],
     explanation: Optional[ReportExplanation],
     language: str,
+    evidence_report: Optional[ReportEvidenceResponse] = None,
 ) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -198,6 +204,84 @@ def generate_explanation_pdf(
                     body_style,
                 )
             )
+
+    if evidence_report and (evidence_report.claims or evidence_report.sources):
+        story.append(Spacer(1, 6))
+        story.append(
+            Paragraph(
+                "Medical Evidence &amp; Supporting Institutional Sources",
+                h2_style,
+            )
+        )
+        story.append(
+            Paragraph(
+                _safe_ascii_fallback(
+                    f"Overall Evidence Classification: {_format_quality_label_human(evidence_report.overall_quality)} | "
+                    f"{evidence_report.overall_rationale}"
+                ),
+                body_style,
+            )
+        )
+
+        if evidence_report.claims:
+            claim_rows = [["Claim Summary", "Classification", "Sources / Limitations"]]
+            for cl in evidence_report.claims[:12]:
+                src_list = ", ".join(cl.supporting_source_ids) if cl.supporting_source_ids else "No direct source"
+                lim = "; ".join(cl.uncertainty_flags) if cl.uncertainty_flags else cl.quality_rationale
+                claim_rows.append(
+                    [
+                        _safe_ascii_fallback(cl.claim_text[:220]),
+                        _safe_ascii_fallback(_format_quality_label_human(cl.quality_label)),
+                        _safe_ascii_fallback(f"{src_list} — {lim[:160]}"),
+                    ]
+                )
+            claim_table = Table(claim_rows, colWidths=[72 * mm, 38 * mm, 62 * mm])
+            claim_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B625B")),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#DFD8C8")),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FBF9F4")]),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("PADDING", (0, 0), (-1, -1), 5),
+                    ]
+                )
+            )
+            story.append(Spacer(1, 4))
+            story.append(claim_table)
+
+        if evidence_report.sources:
+            story.append(Spacer(1, 6))
+            story.append(Paragraph("Cited Medical Reference Sources", h2_style))
+            for src in evidence_report.sources[:15]:
+                date_str = (
+                    f"Published: {src.publication_date}"
+                    if src.publication_date
+                    else "Publication date not specified by source"
+                )
+                story.append(
+                    Paragraph(
+                        _safe_ascii_fallback(
+                            f"- <b>{src.title}</b> ({src.organization}, {src.source_language.upper()}): "
+                            f"{src.url} | {date_str}"
+                        ),
+                        body_style,
+                    )
+                )
+
+        story.append(Spacer(1, 4))
+        story.append(
+            Paragraph(
+                _safe_ascii_fallback(
+                    f"Evidence Limitations &amp; Disclaimer: {evidence_report.disclaimer} "
+                    "Institutional references provide general educational context and do not confirm diagnosis."
+                ),
+                disclaimer_style,
+            )
+        )
 
     doc.build(story)
     return buffer.getvalue()
