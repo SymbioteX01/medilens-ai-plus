@@ -3,6 +3,7 @@ export type EvidenceQualityLabel =
   | 'limited_supporting_evidence'
   | 'insufficient_evidence'
   | 'conflicting_information'
+  | 'unverified'
   | 'source_unavailable';
 
 export type ClaimSupportType =
@@ -39,6 +40,7 @@ export interface EvidenceSourceMetadata {
   publication_date?: string | null;
   last_reviewed_date?: string | null;
   retrieved_at?: string | null;
+  source_language?: string;
   availability_status: SourceAvailabilityStatus;
   is_fallback: boolean;
   limitations?: string | null;
@@ -52,9 +54,12 @@ export interface EvidenceClaim {
   quality_label: EvidenceQualityLabel;
   quality_rationale: string;
   supporting_source_ids: string[];
+  conflicting_source_ids?: string[];
   related_concepts: string[];
   uncertainty_flags: string[];
   preserved_measurements: string[];
+  preserved_reference_ranges?: string[];
+  language?: string;
   is_directly_supported: boolean;
 }
 

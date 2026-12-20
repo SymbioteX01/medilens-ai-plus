@@ -9,6 +9,7 @@ EvidenceQualityLabel = Literal[
     "limited_supporting_evidence",
     "insufficient_evidence",
     "conflicting_information",
+    "unverified",
     "source_unavailable",
 ]
 
@@ -53,6 +54,7 @@ class EvidenceSourceMetadata(BaseModel):
     publication_date: Optional[str] = None
     last_reviewed_date: Optional[str] = None
     retrieved_at: Optional[str] = None
+    source_language: str = "en"
     availability_status: SourceAvailabilityStatus = "available"
     is_fallback: bool = False
     limitations: Optional[str] = None
@@ -76,9 +78,12 @@ class EvidenceClaim(BaseModel):
     quality_label: EvidenceQualityLabel
     quality_rationale: str = Field(min_length=1)
     supporting_source_ids: List[str] = Field(default_factory=list)
+    conflicting_source_ids: List[str] = Field(default_factory=list)
     related_concepts: List[str] = Field(default_factory=list)
     uncertainty_flags: List[str] = Field(default_factory=list)
     preserved_measurements: List[str] = Field(default_factory=list)
+    preserved_reference_ranges: List[str] = Field(default_factory=list)
+    language: str = "en"
     is_directly_supported: bool = False
 
 

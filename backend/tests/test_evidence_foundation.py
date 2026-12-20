@@ -118,6 +118,7 @@ def test_quality_classification_covers_all_five_labels_and_uncertainty_precedenc
         "limited_supporting_evidence",
         "insufficient_evidence",
         "conflicting_information",
+        "unverified",
         "source_unavailable",
     }
     assert "not diagnosing" not in EVIDENCE_QUALITY_METHODOLOGY_NOTE.lower()
@@ -132,8 +133,13 @@ def test_quality_classification_covers_all_five_labels_and_uncertainty_precedenc
     uncertain = classify_evidence_quality(
         hb_sources, direct_concept_match=True, is_report_finding_uncertain=True
     )
-    assert uncertain.quality_label == "insufficient_evidence"
+    assert uncertain.quality_label == "unverified"
     assert uncertain.support_type == "unverified_or_uncertain"
+
+    # Missing institutional coverage yields insufficient_evidence
+    insufficient = classify_evidence_quality([], direct_concept_match=False, external_source_failed=False)
+    assert insufficient.quality_label == "insufficient_evidence"
+    assert insufficient.support_type == "unsupported"
 
     # General educational fallback gets limited_supporting_evidence
     general_sources = lookup_sources_for_terms(["Unindexed Clinical Phrase"])

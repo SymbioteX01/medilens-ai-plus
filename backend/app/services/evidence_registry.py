@@ -18,11 +18,13 @@ from app.services.knowledge_base import (
 # Official health & government institution domains allowed in MediLens Evidence Explorer.
 APPROVED_INSTITUTION_DOMAINS: tuple[str, ...] = (
     "medlineplus.gov",
+    "wsearch.nlm.nih.gov",
     "nih.gov",
     "ncbi.nlm.nih.gov",
     "niddk.nih.gov",
     "cdc.gov",
     "who.int",
+    "nhs.uk",
     "icmr.gov.in",
     "mohfw.gov.in",
 )
@@ -43,6 +45,8 @@ def classify_authority_tier(organization: str, url: str) -> SourceAuthorityTier:
     """Classify the institutional authority tier of an evidence source without inventing weights."""
     host = urlparse(url.strip()).netloc.split(":")[0].lower()
     org_l = organization.lower()
+    if host.startswith("pubmed.ncbi.nlm.nih.gov") or "pubmed" in org_l:
+        return "peer_reviewed_reference"
     if (
         "nih" in org_l
         or "medlineplus" in org_l
@@ -53,7 +57,15 @@ def classify_authority_tier(organization: str, url: str) -> SourceAuthorityTier:
         or host.endswith("cdc.gov")
     ):
         return "government_nih_nlm"
-    if "who" in org_l or "icmr" in org_l or "mohfw" in org_l or host.endswith("who.int") or host.endswith(".gov.in"):
+    if (
+        "who" in org_l
+        or "nhs" in org_l
+        or "icmr" in org_l
+        or "mohfw" in org_l
+        or host.endswith("who.int")
+        or host.endswith("nhs.uk")
+        or host.endswith(".gov.in")
+    ):
         return "national_clinical_guideline"
     return "curated_fallback"
 

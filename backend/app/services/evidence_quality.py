@@ -47,13 +47,24 @@ def describe_quality_classification_rules() -> List[EvidenceQualityRuleInfo]:
         EvidenceQualityRuleInfo(
             label="insufficient_evidence",
             display_name="Insufficient Evidence",
-            summary="Insufficient verified report evidence or no institutional reference backs the specific claim.",
+            summary="No concept-specific or verified medical reference adequately backs this claim.",
             assignment_criteria=(
-                "Assigned when the underlying report observation has OCR uncertainty, lacks required measurement/range context, "
-                "or no authoritative source directly supports the claim."
+                "Assigned when no matching institutional reference covers the claim or required clinical context is missing."
             ),
             recommended_user_action=(
-                "Verify the raw scanned value against the original document before relying on it and ask a qualified doctor to review."
+                "Treat unsupported claims cautiously and ask a qualified physician for medical clarification."
+            ),
+        ),
+        EvidenceQualityRuleInfo(
+            label="unverified",
+            display_name="Unverified Report Finding",
+            summary="The underlying extracted report measurement or clinical section requires visual verification against the original report.",
+            assignment_criteria=(
+                "Assigned when OCR confidence is low or uncertain (`is_uncertain=True` or `verification_status='uncertain'`), "
+                "preventing uncertain extractions from being labeled as strongly supported."
+            ),
+            recommended_user_action=(
+                "Open the original report document, verify or correct the extracted text/value, and review with your doctor."
             ),
         ),
         EvidenceQualityRuleInfo(
@@ -138,10 +149,10 @@ def classify_evidence_quality(
 
     if is_report_finding_uncertain or verification_status == "uncertain":
         return EvidenceQualityAssessment(
-            quality_label="insufficient_evidence",
+            quality_label="unverified",
             support_type="unverified_or_uncertain",
             rationale=(
-                "The underlying extracted finding carries OCR or range uncertainty, so it cannot be graded as strongly supported without user/clinician verification."
+                "The underlying extracted finding carries OCR or range uncertainty and remains unverified until confirmed against the original document."
             ),
             supporting_source_ids=source_ids,
             has_conflict=False,
@@ -199,11 +210,15 @@ def summarize_overall_quality(assessments: Sequence[EvidenceQualityAssessment]) 
     for conservative in (
         "conflicting_information",
         "source_unavailable",
+        "unverified",
         "insufficient_evidence",
         "limited_supporting_evidence",
     ):
         if conservative in labels:
-            if conservative == "insufficient_evidence" and "strong_supporting_evidence" in labels:
+            if (
+                conservative in ("insufficient_evidence", "unverified")
+                and "strong_supporting_evidence" in labels
+            ):
                 return "limited_supporting_evidence"
             return conservative
     return "strong_supporting_evidence"
