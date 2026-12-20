@@ -38,9 +38,10 @@ import {
   SegmentedTabs,
   Skeleton,
 } from '../components/ui/Primitives';
+import { ReportEvidenceSection } from '../components/evidence/ReportEvidenceSection';
 import { VoiceAgentPanel } from '../components/voice/VoiceAgentPanel';
 
-type ReportWorkspaceTab = 'split' | 'findings' | 'explanation' | 'terms' | 'original';
+type ReportWorkspaceTab = 'split' | 'findings' | 'explanation' | 'terms' | 'evidence' | 'original';
 
 function formatDocumentTypeLabel(docType?: string): string {
   switch (docType) {
@@ -575,9 +576,12 @@ export const ReportDetailPage: React.FC = () => {
                   label: 'Key Terms',
                   badge: report.explanation?.terminology_glossary?.length,
                 },
+                { id: 'evidence', label: t.evidence.navTitle },
                 { id: 'original', label: t.report.originalPreview },
               ]}
             />
+
+            {activeTab === 'evidence' && <ReportEvidenceSection reportId={report.id} />}
 
             {/* Optional Side-by-Side Original Document Viewer */}
             {showSideBySide && previewUrl && (
@@ -1162,10 +1166,19 @@ export const ReportDetailPage: React.FC = () => {
 
                         {report.explanation.sources.length > 0 && (
                           <div className="rounded-2xl border border-[#E3E6E1] bg-white p-4">
-                            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
-                              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{t.report.sourcesTitle}</span>
-                            </h3>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t.report.sourcesTitle}</span>
+                              </h3>
+                              <button
+                                type="button"
+                                onClick={() => void handleTabChange('evidence')}
+                                className="text-xs font-bold text-teal-deep hover:underline"
+                              >
+                                {t.evidence.claimsHeading}
+                              </button>
+                            </div>
                             <ul className="space-y-1.5 text-xs">
                               {report.explanation.sources.map((src) => (
                                 <li key={src.id}>

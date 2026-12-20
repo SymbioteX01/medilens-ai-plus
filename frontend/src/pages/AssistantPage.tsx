@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -438,24 +438,47 @@ export const AssistantPage: React.FC = () => {
                           )}
 
                         {msg.role === 'assistant' && msg.sources.length > 0 && (
-                          <div className="mt-2.5 border-t border-[#E3E6E1] pt-2 text-xs text-ink-muted">
-                            <span className="inline-flex items-center gap-1 font-bold">
-                              <BookOpen className="h-3 w-3" aria-hidden="true" />
-                              Sources:
-                            </span>{' '}
-                            {msg.sources.map((s, idx) => (
-                              <span key={s.id}>
-                                <a
-                                  href={s.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="font-semibold text-emerald-brand hover:underline"
-                                >
-                                  {s.title}
-                                </a>
-                                {idx < msg.sources.length - 1 ? ', ' : ''}
+                          <div className="mt-2.5 space-y-1.5 border-t border-[#E3E6E1] pt-2.5 text-xs text-ink-muted">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 font-bold text-ink-secondary">
+                                <BookOpen className="h-3.5 w-3.5 text-emerald-brand" aria-hidden="true" />
+                                <span>{t.evidence.supportingSourcesLabel}:</span>
                               </span>
-                            ))}
+                              <span className="inline-flex items-center gap-2 text-[11px]">
+                                {msg.sources.every((s) => s.id === 'medlineplus-lab-general') ? (
+                                  <Badge tone="teal">{t.evidence.qualityLimited}</Badge>
+                                ) : (
+                                  <Badge tone="sage">{t.evidence.qualityStrong}</Badge>
+                                )}
+                                {language !== 'en' && (
+                                  <span className="text-ink-muted">{t.evidence.englishSourceNotice}</span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {msg.sources.map((s) => (
+                                <span
+                                  key={s.id}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE5E0] bg-white px-2.5 py-1 text-[11px]"
+                                >
+                                  <a
+                                    href={s.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold text-emerald-brand hover:underline"
+                                  >
+                                    {s.title}
+                                  </a>
+                                  <span className="text-ink-muted">•</span>
+                                  <Link
+                                    to={`/evidence?q=${encodeURIComponent(s.concept || s.title)}`}
+                                    className="font-bold text-teal-deep hover:underline"
+                                  >
+                                    {t.evidence.inspectDetails}
+                                  </Link>
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
