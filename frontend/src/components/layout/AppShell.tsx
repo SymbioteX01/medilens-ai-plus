@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
+  BookOpen,
   FileText,
   HeartHandshake,
   LayoutDashboard,
@@ -120,6 +121,12 @@ export const AppShell: React.FC<AppShellProps> = ({
         label: t.trends.pageTitle,
         icon: Activity,
         active: location.pathname === '/progress' || location.pathname === '/trends',
+      },
+      {
+        to: '/evidence',
+        label: t.evidence.navTitle,
+        icon: BookOpen,
+        active: location.pathname === '/evidence',
       },
       {
         to: '/assistant?companion=history',

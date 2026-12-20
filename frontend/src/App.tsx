@@ -30,6 +30,9 @@ const AssistantPage = lazy(() =>
 const ProgressPage = lazy(() =>
   import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage })),
 );
+const EvidenceExplorerPage = lazy(() =>
+  import('./pages/EvidenceExplorerPage').then((m) => ({ default: m.EvidenceExplorerPage })),
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -130,6 +133,14 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute>
                     <ProgressPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/evidence"
+                element={
+                  <ProtectedRoute>
+                    <EvidenceExplorerPage />
                   </ProtectedRoute>
                 }
               />
