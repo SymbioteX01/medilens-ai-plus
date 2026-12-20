@@ -72,6 +72,15 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
 
+    # Medical Evidence Explorer (non-secret external source integration & caching defaults)
+    evidence_external_sources_enabled: bool = True
+    evidence_request_timeout_seconds: float = 6.0
+    evidence_cache_ttl_seconds: int = 3600
+    evidence_max_external_queries_per_request: int = 3
+    rate_limit_evidence_per_hour: int = 120
+    medlineplus_connect_base_url: str = "https://connect.medlineplus.gov/service"
+    ncbi_eutils_base_url: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
