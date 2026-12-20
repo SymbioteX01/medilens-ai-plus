@@ -373,6 +373,8 @@ def retrieve_medical_evidence_sources(
             if fetched:
                 external_sources = deduplicate_and_normalize_sources(fetched)
                 evidence_cache.set(cache_key, external_sources, settings.evidence_cache_ttl_seconds)
+                for src in external_sources:
+                    evidence_cache.set(f"src:{src.source_id}", src, settings.evidence_cache_ttl_seconds)
             elif external_failed:
                 stale_val, _ = evidence_cache.get(cache_key, allow_stale=True)
                 if stale_val:
@@ -406,3 +408,10 @@ def retrieve_medical_evidence_sources(
         external_failed=external_failed,
         provider_notes=provider_notes,
     )
+
+
+def get_cached_source_by_id(source_id: str) -> Optional[EvidenceSourceMetadata]:
+    cached, _ = evidence_cache.get(f"src:{(source_id or '').strip()}", allow_stale=True)
+    if isinstance(cached, EvidenceSourceMetadata):
+        return cached
+    return None
