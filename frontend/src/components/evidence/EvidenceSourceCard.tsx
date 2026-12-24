@@ -150,7 +150,8 @@ export const EvidenceSourceCard: React.FC<{
           href={source.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-bold text-teal-deep hover:underline"
+          title={`${t.evidence.openOriginalSource}: ${source.title}`}
+          className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold text-teal-deep transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-brand focus-visible:ring-offset-1"
         >
           <span>{t.evidence.openOriginalSource}</span>
           <ExternalLink className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
