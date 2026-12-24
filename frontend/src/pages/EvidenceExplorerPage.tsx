@@ -407,7 +407,7 @@ export const EvidenceExplorerPage: React.FC = () => {
               action={
                 savedItems.length === 0 ? (
                   <Button variant="outline" onClick={() => setTab('library')}>
-                    {t.evidence.allSourcesTab}
+                    {`${t.evidence.allSourcesTab} (${sources.length})`}
                   </Button>
                 ) : (
                   <Button variant="outline" onClick={clearAllFilters}>
