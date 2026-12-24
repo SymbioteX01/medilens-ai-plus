@@ -136,4 +136,14 @@ curl -s "http://localhost:8000/api/evidence/search?q=hemoglobin&include_external
 # Inspect claim-to-source mapping for an uploaded report
 curl -s "http://localhost:8000/api/evidence/reports/$REPORT_ID?language=en" \
   -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# Save a verified medical reference bookmark
+curl -X POST http://localhost:8000/api/evidence/saved \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"source_id":"medlineplus-hb","concept":"hemoglobin","report_id":"$REPORT_ID","evidence_quality":"strong_supporting_evidence"}'
+
+# Delete a saved medical reference bookmark
+curl -X DELETE http://localhost:8000/api/evidence/saved/$SAVED_ID \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
