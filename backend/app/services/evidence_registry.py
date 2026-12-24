@@ -148,10 +148,12 @@ def build_registry_sources() -> List[EvidenceSourceMetadata]:
 
 
 def get_all_registered_sources() -> List[EvidenceSourceMetadata]:
+    """Return all deduplicated institutional sources bundled in the curated fallback registry."""
     return build_registry_sources()
 
 
 def get_source_by_id(source_id: str) -> Optional[EvidenceSourceMetadata]:
+    """Look up a single registered institutional source by its canonical source_id."""
     cleaned = (source_id or "").strip()
     if not cleaned:
         return None
