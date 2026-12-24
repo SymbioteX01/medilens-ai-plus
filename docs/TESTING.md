@@ -36,3 +36,12 @@ Checks and suites:
 - `App.test.tsx`, `LoginPage.test.tsx`, `ResetPasswordPage.test.tsx` — Routing, landing/auth flows, and recovery validation.
 - `ScannedReportWorkflow.test.tsx`, `AssistantPage.test.tsx`, `ProgressPage.test.tsx`, `VoiceAgentPanel.test.tsx` — Upload & clinical report detail flows, Health Companion evidence cards, Health Trend Intelligence charts, and Voice Agent UI states.
 - `EvidenceExplorerPage.test.tsx` & `ReportEvidenceSection.test.tsx` — Medical Evidence Explorer search, quality/authority filters, modal details, saved references CRUD, fallback alerts, error retry, Urdu RTL, and Report Detail 4-part evidence mapping.
+
+Targeted Evidence Explorer test runs:
+```bash
+# Backend (from backend/)
+.\.venv\Scripts\python.exe -m pytest tests/test_evidence_*.py -v
+
+# Frontend (from frontend/)
+npx vitest run src/pages/EvidenceExplorerPage.test.tsx src/components/evidence/ReportEvidenceSection.test.tsx
+```
