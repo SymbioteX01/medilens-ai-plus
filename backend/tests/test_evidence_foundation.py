@@ -5,6 +5,7 @@ from app.core.config import Settings
 from app.db.base import get_db
 from app.db.models import Profile, SavedEvidenceReference
 from app.schemas.evidence import EvidenceSourceMetadata
+from app.services.evidence_cache import EvidenceTTLCache
 from app.services.evidence_errors import (
     EvidenceNotFoundError,
     EvidenceRateLimitError,
@@ -195,3 +196,21 @@ def test_saved_evidence_reference_orm_persistence_and_user_cascade(test_env):
         assert remaining is None
     finally:
         db_gen.close()
+
+
+def test_evidence_ttl_cache_eviction_and_prefix_invalidation():
+    cache = EvidenceTTLCache(max_entries=16)
+    for idx in range(18):
+        cache.set(f"ext:term_{idx}", idx, ttl_seconds=60)
+
+    # First two oldest entries should have been deterministically evicted at capacity 16
+    val0, _ = cache.get("ext:term_0")
+    val1, _ = cache.get("ext:term_1")
+    val17, stale17 = cache.get("ext:term_17")
+    assert val0 is None
+    assert val1 is None
+    assert val17 == 17 and stale17 is False
+
+    removed = cache.invalidate_prefix("ext:term_1")
+    assert removed >= 1
+    assert cache.get("ext:term_17")[0] is None
