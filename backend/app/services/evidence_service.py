@@ -34,6 +34,7 @@ def _snapshot_to_source(snapshot: object) -> Optional[EvidenceSourceMetadata]:
 
 
 def saved_row_to_item(row: SavedEvidenceReference) -> SavedEvidenceItem:
+    """Serialize a SavedEvidenceReference ORM row into a validated response item."""
     source_meta = _snapshot_to_source(row.source_snapshot) or get_source_by_id(row.source_id)
     return SavedEvidenceItem(
         id=str(row.id),
@@ -49,6 +50,7 @@ def saved_row_to_item(row: SavedEvidenceReference) -> SavedEvidenceItem:
 
 
 def list_saved_evidence(db: Session, user_id: uuid.UUID) -> List[SavedEvidenceItem]:
+    """Return all saved evidence references owned by the authenticated user."""
     rows = (
         db.query(SavedEvidenceReference)
         .filter(SavedEvidenceReference.user_id == user_id)
