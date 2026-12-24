@@ -17,6 +17,9 @@ ENV/
 .pytest_cache/
 htmlcov/
 .coverage
+coverage.xml
+.ruff_cache/
+.mypy_cache/
 backend/local_storage/
 *.db
 *.sqlite3
