@@ -73,6 +73,7 @@ Diagnostic lab reports are written in dense clinical shorthand and almost exclus
 | **Report Upload & Magic-Byte Validation** (`PDF`, `JPG`, `JPEG`, `PNG`) | Production | Live | Included |
 | **PDF & OCR Table Extraction** (PyMuPDF + bounded RapidOCR + clinical section parsing) | Production | Live | Included |
 | **AI Report Explanations** (Structured JSON, MedlinePlus/NIH grounded) | Production | Live | Included |
+| **Medical Evidence Explorer** (Claim-to-source mapping, 6 quality labels, MedlinePlus/PubMed adapters & saved bookmarks) | Repository Ready | Pending Deploy | Included |
 | **Explain Anything** (6-part plain-language breakdown per biomarker) | Production | Live | Included |
 | **13 Indian Languages + True Urdu RTL** (UI & AI output) | Production | Live | Included |
 | **Multilingual Health Companion** (Report-grounded Q&A, evidence cards + emergency triage) | Production | Live | Included |
